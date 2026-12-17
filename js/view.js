@@ -47,11 +47,6 @@ export function renderSeats() {
   if (!container) return;
   container.innerHTML = '';
 
-  document.documentElement.style.setProperty('--cell-w', cfg.cellW + 'px');
-  document.documentElement.style.setProperty('--cell-h', cfg.cellH + 'px');
-  document.documentElement.style.setProperty('--row-gap', cfg.rowGap + 'px');
-  document.documentElement.style.setProperty('--col-gap', cfg.colGap + 'px');
-
   if (state.seats.length === 0) {
     container.innerHTML = '<div style="padding:40px;color:#9ca3af;text-align:center;">학생 명단을 등록하고<br>자리 배치를 실행하세요.</div>';
     return;
@@ -72,13 +67,6 @@ export function renderSeats() {
     const colSeats = colGroups[c] || [];
     const colDiv = document.createElement('div');
     colDiv.className = 'col-group';
-
-    if (cfg.layoutType === 'single' || cfg.layoutType === 'pair') {
-      const labelDiv = document.createElement('div');
-      labelDiv.className = 'col-label';
-      labelDiv.textContent = `${c + 1}분단`;
-      colDiv.appendChild(labelDiv);
-    }
 
     let slotI = 0;
     while (slotI < colSeats.length) {
@@ -121,8 +109,7 @@ export function renderSeats() {
   if (state.teacherView) {
     const colGroupsArray = [...container.querySelectorAll('.col-group')];
     colGroupsArray.reverse().forEach(c => {
-      const label = c.querySelector('.col-label');
-      const blocks = [...c.children].filter(ch => !ch.classList.contains('col-label'));
+      const blocks = [...c.children];
 
       blocks.reverse().forEach(block => {
         const gLabel = block.querySelector('.group-label');
@@ -144,12 +131,6 @@ export function renderSeats() {
 
       c.innerHTML = '';
       blocks.forEach(b => c.appendChild(b));
-
-      if (label) {
-        label.style.marginTop = '10px';
-        label.style.marginBottom = '0';
-        c.appendChild(label);
-      }
       container.appendChild(c);
     });
   }
@@ -164,10 +145,11 @@ export function createSeatEl(seat) {
   let cls = 'seat';
   if (seat.isGhost) cls += ' ghost';
   else if (seat.excluded) cls += ' excluded';
-  else if (seat.student) cls += ' occupied';
+  else {
+    cls += seat.student ? ' desk occupied' : ' desk'; // 책상·의자 그림
+    if (state.teacherView) cls += ' tv'; // 교사 시점: 의자가 위쪽
+  }
   if (seat.isLocked && !seat.isGhost && !seat.excluded) cls += ' locked';
-  if (seat.id === state.selectedSeatId) cls += ' selected';
-  if (seat.id === state.overSeatId) cls += ' over';
 
   if (seat.student) {
     if (seat.student.gender === '남') cls += ' male';
@@ -181,39 +163,19 @@ export function createSeatEl(seat) {
   } else if (seat.excluded) {
     el.innerHTML = '<span class="seat-empty-mark" style="font-size:16px;color:#fca5a5;">✕</span>';
   } else if (seat.student) {
-    el.innerHTML = `<span class="seat-id">${seat.student.id}</span><span class="seat-name">${seat.student.name}</span>`;
-    if (seat.isLocked) {
-      const dot = document.createElement('div');
-      dot.className = 'fixed-dot';
-      el.appendChild(dot);
+    for (const key of ['id', 'name']) {
+      const span = document.createElement('span');
+      span.className = 'seat-' + key;
+      span.textContent = seat.student[key];
+      el.appendChild(span);
     }
   }
 
-  el.addEventListener('click', (e) => onSeatClick(seat.id, e));
+  el.addEventListener('click', () => onSeatClick(seat.id));
   el.addEventListener('contextmenu', (e) => onSeatRightClick(seat.id, e));
-  el.addEventListener('dragstart', (e) => onDragStart(seat.id, e));
-  el.addEventListener('dragover', (e) => onDragOver(seat.id, e));
-  el.addEventListener('dragleave', () => onDragLeave(seat.id));
-  el.addEventListener('drop', (e) => onDrop(seat.id, e));
-
-  el.addEventListener('touchstart', (e) => onTouchStart(seat.id, e), { passive: true });
-  el.addEventListener('touchmove', (e) => onTouchMove(seat.id, e), { passive: false });
-  el.addEventListener('touchend', (e) => onTouchEnd(seat.id, e));
-  el.addEventListener('touchcancel', (e) => onTouchCancel(seat.id, e));
-
-  const isDraggable = !seat.isGhost && !seat.excluded && !seat.isLocked;
-  el.setAttribute('draggable', isDraggable);
+  el.addEventListener('pointerdown', (e) => onSeatPointerDown(seat.id, e));
   return el;
 }
-
-let touchDragState = {
-  srcId: null,
-  ghostEl: null,
-  startX: 0,
-  startY: 0,
-  isDragging: false,
-  targetSeatId: null
-};
 
 function swapSeats(srcId, dstId) {
   if (!srcId || !dstId || srcId === dstId) return false;
@@ -239,43 +201,17 @@ function swapSeats(srcId, dstId) {
   return true;
 }
 
-function onSeatClick(id, e) {
+// 책상을 한 번 누르면 자물쇠, 한 번 더 누르면 풀림. 빈자리는 '사용 안 함'을 켜고 끔
+function onSeatClick(id) {
+  if (dragJustEnded) return;
   const seat = state.seats.find(s => s.id === id);
   if (!seat || seat.isGhost) return;
-
-  if (state.selectedSeatId) {
-    if (state.selectedSeatId === id) {
-      seat.isLocked = !seat.isLocked;
-      if (seat.isLocked && seat.student) {
-        seat.fixedFor = seat.student.id;
-      } else {
-        seat.fixedFor = null;
-      }
-      state.selectedSeatId = null;
-    } else {
-      const src = state.seats.find(s => s.id === state.selectedSeatId);
-      if (src && !src.isGhost) {
-        if (src.isLocked || seat.isLocked) {
-          toast('잠긴 자리는 교환할 수 없습니다.', true);
-          state.selectedSeatId = null;
-          renderSeats();
-          return;
-        }
-        [src.student, seat.student] = [seat.student, src.student];
-        if (seat.student) seat.excluded = false;
-        if (src.student) src.excluded = false;
-        src.isLocked = false; seat.isLocked = false;
-        src.fixedFor = null; seat.fixedFor = null;
-      }
-      state.selectedSeatId = null;
-    }
+  if (seat.student) {
+    seat.isLocked = !seat.isLocked;
+    seat.fixedFor = seat.isLocked ? seat.student.id : null;
   } else {
-    if (!seat.student) {
-      seat.excluded = !seat.excluded;
-      updateBadge();
-    } else {
-      state.selectedSeatId = id;
-    }
+    seat.excluded = !seat.excluded;
+    updateBadge();
   }
   renderSeats();
   saveAutoState();
@@ -286,156 +222,109 @@ function onSeatRightClick(id, e) {
   const seat = state.seats.find(s => s.id === id);
   if (!seat || seat.isGhost) return;
   state.ctxTarget = seat;
-  openContextMenu(e.clientX, e.clientY, seat);
+  openContextMenu(seat, e.currentTarget);
 }
 
-function onDragStart(id, e) {
-  const seat = state.seats.find(s => s.id === id);
-  if (!seat || seat.isGhost || seat.isLocked) {
-    e.preventDefault();
-    if (seat && seat.isLocked) toast('잠긴 자리는 이동할 수 없습니다.', true);
-    return;
-  }
-  state.dragSrcId = id;
-  e.dataTransfer.effectAllowed = 'move';
-  e.dataTransfer.setData('text/plain', id);
-}
+// ── 드래그: 카드를 들어 올려 다른 책상에 놓으면 서로 바뀜 (마우스·손가락 같이 씀) ──
+let drag = null;
+let dragJustEnded = false;
+const seatElById = (id) => document.querySelector(`#board-area .seat[data-id="${id}"]`);
 
-function onDragOver(id, e) {
-  e.preventDefault();
-  if (state.dragSrcId && state.dragSrcId !== id) {
-    state.overSeatId = id;
-    const el = document.querySelector(`[data-id="${id}"]`);
-    if (el) el.classList.add('over');
-  }
-}
-
-function onDragLeave(id) {
-  state.overSeatId = null;
-  const el = document.querySelector(`[data-id="${id}"]`);
-  if (el) el.classList.remove('over');
-}
-
-function onDrop(id, e) {
-  e.preventDefault();
-  state.overSeatId = null;
-  const srcId = state.dragSrcId || e.dataTransfer.getData('text/plain');
-  state.dragSrcId = null;
-  if (!srcId || srcId === id) { renderSeats(); return; }
-  swapSeats(srcId, id);
-}
-
-function onTouchStart(id, e) {
-  if (e.touches.length !== 1) return;
+function onSeatPointerDown(id, e) {
+  if (e.button !== 0 || drag) return;
   const seat = state.seats.find(s => s.id === id);
   if (!seat || seat.isGhost || seat.excluded) return;
+  drag = { id, seat, el: e.currentTarget, x0: e.clientX, y0: e.clientY, moved: false, card: null, over: null, tilt: 0 };
+  window.addEventListener('pointermove', onDragMove);
+  window.addEventListener('pointerup', onDragEnd);
+  window.addEventListener('pointercancel', onDragEnd);
+}
 
-  const touch = e.touches[0];
-  touchDragState.srcId = id;
-  touchDragState.startX = touch.clientX;
-  touchDragState.startY = touch.clientY;
-  touchDragState.isDragging = false;
-  touchDragState.targetSeatId = null;
+function onDragMove(e) {
+  if (!drag.moved) {
+    if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 6) return;
+    drag.moved = true;
+    if (drag.seat.isLocked) { toast('잠긴 자리는 이동할 수 없습니다.', true); return; }
+    liftCard(e);
+  }
+  if (!drag.card) return;
+  e.preventDefault();
 
-  if (touchDragState.ghostEl) {
-    touchDragState.ghostEl.remove();
-    touchDragState.ghostEl = null;
+  // 손을 따라 움직이고, 옆으로 끌면 그쪽으로 살짝 기울어짐
+  drag.card.style.transform = `translate(${e.clientX - drag.dx}px, ${e.clientY - drag.dy}px)`;
+  drag.tilt = Math.max(-10, Math.min(10, drag.tilt * 0.7 + (e.clientX - drag.lastX) * 0.6));
+  drag.lastX = e.clientX;
+  drag.card.style.setProperty('--tilt', `${drag.tilt}deg`);
+  clearTimeout(drag.still);
+  drag.still = setTimeout(() => { if (drag?.card) { drag.tilt = 0; drag.card.style.setProperty('--tilt', '0deg'); } }, 90);
+
+  // 손 아래 책상은 자리를 내주듯 살짝 작아짐
+  const under = document.elementFromPoint(e.clientX, e.clientY)?.closest('#board-area .seat:not(.ghost)');
+  const over = under && under !== drag.el ? under : null;
+  if (over !== drag.over) {
+    drag.over?.classList.remove('over');
+    over?.classList.add('over');
+    drag.over = over;
   }
 }
 
-function onTouchMove(id, e) {
-  if (!touchDragState.srcId || e.touches.length !== 1) return;
-  const touch = e.touches[0];
-  const dx = touch.clientX - touchDragState.startX;
-  const dy = touch.clientY - touchDragState.startY;
+function liftCard(e) {
+  const r = drag.el.getBoundingClientRect();
+  const inner = drag.el.cloneNode(true);
+  inner.style.zoom = r.width / drag.el.offsetWidth || 1; // 좌석표 확대 비율 그대로
+  drag.card = document.createElement('div');
+  drag.card.className = 'drag-card';
+  drag.card.appendChild(inner);
+  document.body.appendChild(drag.card);
+  drag.dx = e.clientX - r.left;
+  drag.dy = e.clientY - r.top;
+  drag.lastX = e.clientX;
+  drag.el.classList.add('lifting');
+  document.body.classList.add('seat-dragging');
+  requestAnimationFrame(() => drag?.card?.classList.add('up'));
+}
 
-  if (!touchDragState.isDragging && Math.hypot(dx, dy) > 8) {
-    const seat = state.seats.find(s => s.id === touchDragState.srcId);
-    if (!seat || seat.isLocked) {
-      if (seat && seat.isLocked) toast('잠긴 자리는 이동할 수 없습니다.', true);
-      touchDragState.srcId = null;
-      return;
-    }
-    touchDragState.isDragging = true;
+function onDragEnd(e) {
+  const { id, el, card, over, moved, tilt } = drag;
+  window.removeEventListener('pointermove', onDragMove);
+  window.removeEventListener('pointerup', onDragEnd);
+  window.removeEventListener('pointercancel', onDragEnd);
+  clearTimeout(drag.still);
+  drag = null;
+  document.body.classList.remove('seat-dragging');
+  if (moved) { dragJustEnded = true; setTimeout(() => { dragJustEnded = false; }, 0); }
+  if (!card) return;
 
-    const ghost = document.createElement('div');
-    ghost.className = 'touch-drag-ghost';
-    if (seat.student) {
-      ghost.innerHTML = `<span class="seat-id">${cleanId(seat.student.id)}</span><span class="seat-name">${seat.student.name}</span>`;
-      if (seat.student.gender === '남') ghost.classList.add('male');
-      else if (seat.student.gender === '여') ghost.classList.add('female');
-    } else {
-      ghost.innerHTML = '<span class="seat-name" style="font-size:12px;color:#94a3b8;">빈자리</span>';
-    }
-    document.body.appendChild(ghost);
-    touchDragState.ghostEl = ghost;
-  }
-
-  if (touchDragState.isDragging) {
-    if (e.cancelable) e.preventDefault();
-
-    if (touchDragState.ghostEl) {
-      touchDragState.ghostEl.style.left = `${touch.clientX}px`;
-      touchDragState.ghostEl.style.top = `${touch.clientY}px`;
-    }
-
-    const elemBelow = document.elementFromPoint(touch.clientX, touch.clientY);
-    const seatEl = elemBelow ? elemBelow.closest('.seat') : null;
-    const hoverSeatId = seatEl ? seatEl.dataset.id : null;
-
-    if (touchDragState.targetSeatId !== hoverSeatId) {
-      if (touchDragState.targetSeatId) {
-        const prevEl = document.querySelector(`[data-id="${touchDragState.targetSeatId}"]`);
-        if (prevEl) prevEl.classList.remove('over');
-      }
-      touchDragState.targetSeatId = hoverSeatId;
-      if (hoverSeatId && hoverSeatId !== touchDragState.srcId) {
-        const currEl = document.querySelector(`[data-id="${hoverSeatId}"]`);
-        if (currEl) currEl.classList.add('over');
-      }
-    }
+  const cardFrom = card.firstChild.getBoundingClientRect();
+  const otherFrom = over?.getBoundingClientRect();
+  card.remove();
+  over?.classList.remove('over');
+  el.classList.remove('lifting');
+  const dstId = e.type === 'pointerup' ? over?.dataset.id : null;
+  if (dstId && swapSeats(id, dstId)) {
+    landCard(seatElById(dstId), cardFrom, `scale(1.08) rotate(${tilt}deg)`);
+    landCard(seatElById(id), otherFrom, '');
+  } else {
+    landCard(seatElById(id), cardFrom, `scale(1.08) rotate(${tilt}deg)`); // 놓을 곳이 없으면 제자리로
   }
 }
 
-function onTouchEnd(id, e) {
-  if (!touchDragState.srcId) return;
-
-  if (touchDragState.ghostEl) {
-    touchDragState.ghostEl.remove();
-    touchDragState.ghostEl = null;
-  }
-
-  if (touchDragState.targetSeatId) {
-    const el = document.querySelector(`[data-id="${touchDragState.targetSeatId}"]`);
-    if (el) el.classList.remove('over');
-  }
-
-  if (touchDragState.isDragging && touchDragState.targetSeatId && touchDragState.targetSeatId !== touchDragState.srcId) {
-    swapSeats(touchDragState.srcId, touchDragState.targetSeatId);
-  }
-
-  touchDragState.srcId = null;
-  touchDragState.isDragging = false;
-  touchDragState.targetSeatId = null;
+// 카드가 있던 곳에서 새 자리로 미끄러져 내려앉는 움직임
+function landCard(el, from, lift) {
+  if (!el || !from || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const to = el.getBoundingClientRect();
+  const z = to.width / el.offsetWidth || 1; // 좌석표가 확대돼 있으면 움직임도 같이 커지므로 나눠 줌
+  const dx = (from.left + from.width / 2 - to.left - to.width / 2) / z;
+  const dy = (from.top + from.height / 2 - to.top - to.height / 2) / z;
+  el.style.zIndex = 30;
+  el.animate([
+    { transform: `translate(${dx}px, ${dy}px) ${lift}`, ...(lift && { filter: 'drop-shadow(0 14px 12px #3e241059)' }) },
+    { transform: 'none' },
+  ], { duration: 340, easing: 'cubic-bezier(.2, 1.25, .4, 1)' }).onfinish = () => { el.style.zIndex = ''; };
 }
 
-function onTouchCancel(id, e) {
-  if (touchDragState.ghostEl) {
-    touchDragState.ghostEl.remove();
-    touchDragState.ghostEl = null;
-  }
-  if (touchDragState.targetSeatId) {
-    const el = document.querySelector(`[data-id="${touchDragState.targetSeatId}"]`);
-    if (el) el.classList.remove('over');
-  }
-  touchDragState.srcId = null;
-  touchDragState.isDragging = false;
-  touchDragState.targetSeatId = null;
-}
-
-function openContextMenu(x, y, seat) {
+function openContextMenu(seat, seatEl) {
   const menu = document.getElementById('ctx-menu');
-  document.getElementById('ctx-head').textContent = seat.student ? `자리: ${cleanId(seat.student.id)} ${seat.student.name}` : '빈 자리';
   const itemsEl = document.getElementById('ctx-items');
   itemsEl.innerHTML = '';
 
@@ -450,15 +339,18 @@ function openContextMenu(x, y, seat) {
 
   const lbl = document.createElement('div');
   lbl.className = 'ctx-head';
-  lbl.textContent = '고정석으로 지정할 학생:';
+  lbl.textContent = '고정석으로 지정할 학생';
   itemsEl.appendChild(lbl);
 
   const sl = document.createElement('div');
-  sl.style.cssText = 'max-height:160px;overflow-y:auto;';
+  sl.className = 'ctx-grid';
   state.students.forEach(st => {
     const btn = document.createElement('div');
     btn.className = 'ctx-item';
-    btn.innerHTML = `<span style="background:#F18BA7;color:#fff;border-radius:4px;padding:1px 5px;font-size:10px;font-weight:800;min-width:20px;text-align:center;">${cleanId(st.id)}</span> ${st.name}`;
+    btn.append(
+      Object.assign(document.createElement('span'), { className: 'ctx-badge', textContent: cleanId(st.id) }),
+      Object.assign(document.createElement('span'), { className: 'ctx-name', textContent: st.name })
+    );
     btn.onclick = () => {
       seat.fixedFor = st.id;
       seat.isLocked = false;
@@ -469,20 +361,59 @@ function openContextMenu(x, y, seat) {
     sl.appendChild(btn);
   });
   itemsEl.appendChild(sl);
-  menu.style.left = Math.min(x, window.innerWidth - 220) + 'px';
-  menu.style.top = Math.min(y, window.innerHeight - 300) + 'px';
   menu.classList.add('open');
+  menu.scrollTop = 0;
+  spotlightSeat(seatEl);
   setTimeout(() => document.addEventListener('click', closeCtx, { once: true }), 10);
 }
 
-export function closeCtx() {
+let spotSeatEl = null;
+
+// 메뉴는 늘 누른 책상의 오른쪽 아래 꼭짓점에서 펼쳐짐.
+// 오른쪽에 들어갈 자리가 없으면 왼쪽 아래 꼭짓점에서, 아래가 모자라면 화면 안으로 올려 줌
+function placeCtx() {
   const menu = document.getElementById('ctx-menu');
-  if (menu) menu.classList.remove('open');
+  const r = spotSeatEl.getBoundingClientRect();
+  const GAP = 6, M = 8, w = menu.offsetWidth;
+  menu.style.maxHeight = '';
+  let h = menu.offsetHeight;
+  const fitsRight = r.right + GAP + w <= innerWidth - M;
+  const toLeft = !fitsRight && r.left - GAP - w >= M;
+  const ax = toLeft ? r.left - GAP : r.right + GAP;
+  let ay = r.bottom + GAP;
+  let top = Math.max(M, Math.min(ay, innerHeight - h - M));
+  if (!fitsRight && !toLeft) {
+    // 휴대폰처럼 옆에 자리가 없으면 책상 아래에, 아래가 모자라면 더 넓은 위쪽에 펼치고 넘치는 만큼은 메뉴 안에서 스크롤
+    const below = innerHeight - M - ay, above = r.top - GAP - M;
+    if (h > below && above > below) { ay = r.top - GAP; h = Math.min(h, above); top = ay - h; }
+    else { h = Math.min(h, below); top = ay; }
+    menu.style.maxHeight = `${h}px`;
+  }
+  const left = Math.max(M, Math.min(toLeft ? ax - w : ax, innerWidth - w - M));
+  Object.assign(menu.style, { left: `${left}px`, top: `${top}px`, transformOrigin: `${ax - left}px ${ay - top}px` });
+  // 누른 책상만 밝게 비추고 나머지는 어둡게
+  Object.assign(document.getElementById('ctx-spot').style, {
+    left: `${r.left - 4}px`, top: `${r.top - 4}px`, width: `${r.width + 8}px`, height: `${r.height + 8}px`,
+  });
+}
+
+function spotlightSeat(seatEl) {
+  spotSeatEl = seatEl;
+  placeCtx();
+  const dim = document.getElementById('ctx-dim');
+  dim.oncontextmenu = (e) => { e.preventDefault(); closeCtx(); };
+  dim.classList.add('open');
+}
+
+export function closeCtx() {
+  spotSeatEl = null;
+  document.getElementById('ctx-menu')?.classList.remove('open');
+  document.getElementById('ctx-dim')?.classList.remove('open');
 }
 
 export function executeArrangement() {
   if (state.students.length === 0) {
-    toast('먼저 학생 명단을 등록해주세요.', true);
+    toast('먼저 학생 명단을 불러와 주세요.', true, document.getElementById('btn-open-list'));
     return;
   }
 
@@ -517,17 +448,15 @@ export function executeArrangement() {
   assignTargetSeats.forEach((seat, i) => { seat.student = freeStudents[i] || null; seat.isLocked = false; });
   state.seats.filter(s => s.isGhost || s.excluded).forEach(s => s.student = null);
 
+  if (window.matchMedia('(max-width: 960px)').matches) {
+    document.getElementById('main').scrollIntoView({ block: 'start' });
+  }
   const useCountdown = document.getElementById('countdown-opt').checked;
   if (useCountdown) {
     // 카운트다운 완료 후 renderSeats()가 실행되도록 카운트다운 시작
     startArrangeCountdown(previousSeatsState);
   } else {
     renderSeats();
-    setBubbleText('<span style="font-size:15px; font-weight:800;">배치 완료! 🎉</span>');
-    toast('배치가 완료되었습니다!');
-    setTimeout(() => {
-      if (!state.countdownTimer) setBubbleText('오늘의 자리를 배치해볼까요?');
-    }, 3000);
   }
 }
 
@@ -544,16 +473,6 @@ export function cleanupCountdownEvents() {
   }
 }
 
-export function setBubbleText(htmlContent, isCounting = false) {
-  const bubble = document.getElementById('char-bubble');
-  const bubbleText = document.getElementById('bubble-text');
-  if (bubbleText) bubbleText.innerHTML = htmlContent;
-  if (bubble) {
-    if (isCounting) bubble.classList.add('counting');
-    else bubble.classList.remove('counting');
-  }
-}
-
 export function cancelArrangement() {
   state.isArrangementCancelled = true;
   clearInterval(state.countdownTimer);
@@ -563,11 +482,7 @@ export function cancelArrangement() {
     state.seats = JSON.parse(state.prevStateJson);
   }
   renderSeats();
-  setBubbleText('<span style="font-size:14px;">배치가 취소되었습니다 😅</span>');
-  toast('자리 배치가 취소되었습니다.', true);
-  setTimeout(() => {
-    if (!state.countdownTimer) setBubbleText('오늘의 자리를 배치해볼까요?');
-  }, 2500);
+  toast('자리 배치를 취소했습니다.');
 }
 
 export function playMarimbaStep(n) {
@@ -620,7 +535,6 @@ export async function startArrangeCountdown(prevState) {
 
   // 이미지가 아직 로딩 중이라면 로드 완료를 보장한 뒤 카운트다운 시작
   if (!COUNTDOWN_IMAGES[5]) {
-    setBubbleText('<span style="font-size:14px; font-weight:700;">자리 배치 준비 중... ✨</span>', true);
     await preloadCountdownImages();
     if (state.isArrangementCancelled) return;
   }
@@ -632,7 +546,6 @@ export async function startArrangeCountdown(prevState) {
   const numText = document.getElementById('countdown-num-text');
 
   const updateCountdownDisplay = (count) => {
-    setBubbleText(`<span style="font-size:15px;">공개까지 <span style="font-size:21px; font-weight:900; color:#f43f5e; margin:0 2px;">${count}</span>초 전!</span>`, true);
     if (overlay && charImg && numText) {
       charImg.style.animation = 'none';
       numText.style.animation = 'none';
@@ -674,11 +587,6 @@ export async function startArrangeCountdown(prevState) {
       cleanupCountdownEvents();
       playMarimbaFanfare();
       renderSeats();
-      setBubbleText('<span style="font-size:15px; font-weight:800;">배치 완료! 🎉</span>');
-      toast('배치가 공개되었습니다!');
-      setTimeout(() => {
-        if (!state.countdownTimer) setBubbleText('오늘의 자리를 배치해볼까요?');
-      }, 3000);
     } else {
       playMarimbaStep(n);
       updateCountdownDisplay(n);
@@ -693,10 +601,8 @@ export function toggleTeacherView() {
   } else {
     state.teacherView = !state.teacherView;
   }
-  const blackboard = document.getElementById('blackboard-el');
   const boardArea = document.getElementById('board-area');
   if (checkbox) checkbox.checked = state.teacherView;
-  if (blackboard) blackboard.textContent = '칠판';
   if (boardArea) {
     if (state.teacherView) boardArea.classList.add('teacher-mode');
     else boardArea.classList.remove('teacher-mode');
@@ -704,13 +610,62 @@ export function toggleTeacherView() {
   renderSeats();
 }
 
-export function toggleShowRoster() {
-  const checkbox = document.getElementById('show-roster-toggle');
-  if (checkbox) {
-    state.showRoster = checkbox.checked;
-  } else {
-    state.showRoster = !state.showRoster;
+// 칠판 글씨: 눌러서 고치기 (최대 2줄, 글씨 크기는 칸에 맞게 자동으로 줄임)
+const BOARD_KEY = 'board_text';
+const BOARD_DEFAULT = '자리 바꾼 학생이 있으면\n알려주세요';
+const BOARD_TILTS = [-2, 1.5, -1, 2, -1.5, 1, -2.5, 1.5, 0, -1, 2, -1.5]; // 글자마다 살짝 기울여 손글씨 느낌
+
+function boardText() {
+  return localStorage.getItem(BOARD_KEY) ?? BOARD_DEFAULT;
+}
+
+function fitBoardText(el) {
+  let size = el.innerText.trim().includes('\n') ? 21 : 27;
+  el.style.fontSize = size + 'px';
+  while ((el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight) && size > 9) {
+    el.style.fontSize = --size + 'px';
   }
+}
+
+function drawBoardText(el, text = boardText()) {
+  el.replaceChildren(...(text ? text.split('\n') : []).map(line => {
+    const row = document.createElement('div');
+    [...line].forEach((ch, i) => {
+      const s = document.createElement('span');
+      s.textContent = ch;
+      s.style.transform = `rotate(${BOARD_TILTS[i % BOARD_TILTS.length]}deg)`;
+      row.appendChild(s);
+    });
+    return row;
+  }));
+  fitBoardText(el);
+}
+
+export function initBoardText() {
+  const el = document.getElementById('board-text');
+  if (!el) return;
+  el.contentEditable = 'plaintext-only';
+  if (el.contentEditable !== 'plaintext-only') el.contentEditable = 'true';
+  el.spellcheck = false;
+  drawBoardText(el);
+  document.fonts?.ready.then(() => fitBoardText(el));
+  el.addEventListener('focus', () => {
+    el.textContent = boardText(); // 고치는 동안은 그냥 글자로
+    fitBoardText(el);
+    const sel = getSelection();
+    sel.selectAllChildren(el);
+    sel.collapseToEnd();
+  });
+  el.addEventListener('beforeinput', e => { // 2줄이 넘으면 줄바꿈 막기
+    if ((e.inputType === 'insertParagraph' || e.inputType === 'insertLineBreak') && el.innerText.trim().includes('\n')) e.preventDefault();
+  });
+  el.addEventListener('input', () => fitBoardText(el));
+  el.addEventListener('keydown', e => { if (e.key === 'Escape') el.blur(); });
+  el.addEventListener('blur', () => {
+    const text = el.innerText.split('\n').map(s => s.trim()).filter(Boolean).slice(0, 2).join('\n');
+    localStorage.setItem(BOARD_KEY, text);
+    drawBoardText(el, text);
+  });
 }
 
 export function updateBadge() {
@@ -721,7 +676,7 @@ export function updateBadge() {
 }
 
 export function resetArrangement() {
-  customConfirm('배치된 모든 자리와 고정석/제외석 설정을 초기화하시겠습니까?', () => {
+  customConfirm('자리 배치를 초기화할까요?', '자리 배치와 고정석, 제외석 설정이 지워집니다. 학생 명단은 그대로 남습니다.', () => {
     state.seats.forEach(s => {
       s.student = null;
       s.isLocked = false;
@@ -738,67 +693,16 @@ export function resetArrangement() {
 export function fitToWorkspace() {
   const workspace = document.getElementById('workspace');
   const boardArea = document.getElementById('board-area');
-  const seatsWrap = document.getElementById('seats-wrap');
-  if (!workspace || !boardArea || !seatsWrap) return;
+  if (!workspace || !boardArea) return;
 
-  try {
-    boardArea.style.zoom = '1';
-    boardArea.style.transform = 'none';
-
-    const baseCellW = 100;
-    const baseCellH = 75;
-    const baseColGap = 55;
-    const baseRowGap = 15;
-
-    const cols = cfg.colCount || 5;
-    const rowPattern = getLayoutRows(cfg.layoutType);
-    const seatsPerColRow = rowPattern[0] ? rowPattern[0].length : 1;
-
-    let maxRows = 6;
-    if (state.seats && state.seats.length > 0) {
-      const colGroups = {};
-      state.seats.forEach(s => {
-        if (!colGroups[s.colIdx]) colGroups[s.colIdx] = 0;
-        colGroups[s.colIdx]++;
-      });
-      const counts = Object.values(colGroups);
-      const maxCount = counts.length > 0 ? Math.max(...counts) : 6;
-      maxRows = Math.max(1, Math.ceil(maxCount / seatsPerColRow));
-    }
-
-    const unscaledW = cols * (seatsPerColRow * baseCellW) + (cols - 1) * baseColGap + 60;
-    const unscaledH = maxRows * baseCellH + (maxRows - 1) * baseRowGap + 160;
-
-    const availW = workspace.clientWidth - 24;
-    const availH = workspace.clientHeight - 32;
-
-    if (availW <= 0 || availH <= 0) return;
-
-    const scaleX = availW / unscaledW;
-    const scaleY = availH / unscaledH;
-    let scale = Math.min(scaleX, scaleY) * 0.885;
-
-    if (scale > 1.6) scale = 1.6;
-    if (scale < 0.2) scale = 0.2;
-
-    const cellW = Math.max(30, Math.floor(baseCellW * scale));
-    const cellH = Math.max(20, Math.floor(baseCellH * scale));
-    const colGap = Math.max(4, Math.floor(baseColGap * scale));
-    const rowGap = Math.max(3, Math.floor(baseRowGap * scale));
-
-    document.documentElement.style.setProperty('--cell-w', `${cellW}px`);
-    document.documentElement.style.setProperty('--cell-h', `${cellH}px`);
-    document.documentElement.style.setProperty('--col-gap', `${colGap}px`);
-    document.documentElement.style.setProperty('--row-gap', `${rowGap}px`);
-    document.documentElement.style.setProperty('--name-size', `${Math.max(11, Math.floor(15 * scale + 2.5))}px`);
-    document.documentElement.style.setProperty('--id-size', `${Math.max(9, Math.floor(11 * scale + 3.5))}px`);
-
-    const container = document.getElementById('seats-container');
-    if (container) container.style.gap = '';
-    document.querySelectorAll('.col-group').forEach(c => c.style.gap = '');
-  } catch (e) {
-    console.error(e);
-  }
+  // 좌석표만 창에 맞춰 확대하고 메뉴 글자 크기는 유지한다.
+  const mobile = window.matchMedia('(max-width: 960px)').matches;
+  const scale = Math.min(window.innerWidth / 1560, window.innerHeight / 900);
+  const fitWidth = (workspace.clientWidth - 24) / boardArea.offsetWidth;
+  const fitHeight = (workspace.clientHeight - 32) / boardArea.offsetHeight;
+  boardArea.style.zoom = mobile
+    ? Math.max(0.45, Math.min(1, fitWidth))
+    : Math.max(0.35, Math.min(scale * 1.32, fitWidth, fitHeight));
 }
 
 export function playBeep(freq, duration, vol) {
@@ -817,15 +721,12 @@ export function playBeep(freq, duration, vol) {
 }
 
 window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeCtx();
   if (e.key === 'Escape' && state.countdownTimer && !state.isArrangementCancelled) {
     cancelArrangement();
   }
 });
 
 window.addEventListener('resize', fitToWorkspace);
-window.addEventListener('orientationchange', () => setTimeout(fitToWorkspace, 250));
-window.addEventListener('load', fitToWorkspace);
-document.addEventListener('DOMContentLoaded', fitToWorkspace);
-setTimeout(fitToWorkspace, 100);
-setTimeout(fitToWorkspace, 300);
-setTimeout(fitToWorkspace, 800);
+window.addEventListener('resize', () => { if (spotSeatEl) placeCtx(); }); // 창 크기가 바뀌어도 메뉴와 비추는 자리가 책상을 따라감
+document.fonts.ready.then(fitToWorkspace);

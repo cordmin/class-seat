@@ -1,8 +1,7 @@
 import { state, cfg, INIT_ROWS, getArrangementDataForSave, saveAutoState, loadAutoState } from './state.js';
 import { initSeats, updateSelectLogic, onSeatCountChange, onColCountChange, onLayoutChange, onAlgoChange } from './layout.js';
-import { renderSeats, updateBadge, toggleTeacherView, toggleShowRoster, executeArrangement, resetArrangement, preloadCountdownImages } from './view.js';
+import { renderSeats, updateBadge, toggleTeacherView, executeArrangement, resetArrangement, preloadCountdownImages, initBoardText } from './view.js';
 import { downloadTemplate, loadStudentExcel, exportToExcel, saveAsImage, printScreen, saveFile, loadFile, onLoadFile, addStudentRow, initGrid, processLoadedData, resetStudentList } from './io.js';
-import { toast, showConfirm, confirmOk, confirmCancel, updateStudentListPreview, openStudentModal, closeStudentModal, toggleSaveMenu, hideSaveMenu } from './ui.js';
 
 window.getArrangementDataForSave = getArrangementDataForSave;
 window.saveAutoState = saveAutoState;
@@ -12,7 +11,6 @@ window.onColCountChange = () => { onColCountChange(); renderSeats(); updateBadge
 window.onLayoutChange = () => { onLayoutChange(); renderSeats(); updateBadge(); saveAutoState(); };
 window.onAlgoChange = () => { onAlgoChange(); saveAutoState(); };
 window.toggleTeacherView = () => { toggleTeacherView(); saveAutoState(); };
-window.toggleShowRoster = () => { toggleShowRoster(); saveAutoState(); };
 
 window.downloadTemplate = downloadTemplate;
 window.loadStudentExcel = loadStudentExcel;
@@ -23,13 +21,6 @@ window.printScreen = printScreen;
 window.saveFile = saveFile;
 window.loadFile = loadFile;
 window.onLoadFile = onLoadFile;
-window.openStudentModal = openStudentModal;
-window.closeStudentModal = closeStudentModal;
-window.toggleSaveMenu = toggleSaveMenu;
-window.hideSaveMenu = hideSaveMenu;
-window.showConfirm = showConfirm;
-window.confirmOk = confirmOk;
-window.confirmCancel = confirmCancel;
 
 window.executeArrangement = () => { executeArrangement(); saveAutoState(); };
 window.resetArrangement = () => { resetArrangement(); saveAutoState(); };
@@ -71,17 +62,16 @@ if (loaded) {
   updateSelectLogic();
   updateBadge();
   renderSeats();
-  updateStudentListPreview();
 } else {
   initGrid(INIT_ROWS);
   updateSelectLogic();
   initSeats();
   updateBadge();
   renderSeats();
-  updateStudentListPreview();
 }
 
 document.documentElement.style.setProperty('--seat-font', cfg.fontFamily);
+initBoardText();
 
 // 카운트다운 옵션 변경 시 이미지 사전 로드 보장
 const countdownOptEl = document.getElementById('countdown-opt');
@@ -96,3 +86,27 @@ window.addEventListener('beforeunload', () => {
   saveAutoState();
 });
 
+
+document.getElementById('privacy-button').addEventListener('click', async () => {
+  const modal = document.getElementById('privacy-modal');
+  const content = document.getElementById('privacy-content');
+  modal.showModal();
+  content.scrollTop = 0;
+  if (content.children.length) return;
+  content.textContent = '불러오는 중…';
+  try {
+    let html;
+    if (location.protocol === 'file:' && window.pywebview?.api) {
+      html = await window.pywebview.api.read_privacy_policy();
+    } else {
+      const response = await fetch('privacy.html');
+      if (!response.ok) throw new Error(response.status);
+      html = await response.text();
+    }
+    const policy = new DOMParser().parseFromString(html, 'text/html').querySelector('.privacy-container');
+    policy.querySelector('h1')?.remove();
+    content.replaceChildren(...policy.children);
+  } catch {
+    content.textContent = '개인정보처리방침을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.';
+  }
+});

@@ -1,31 +1,27 @@
 import { state, cfg, ALGO_OPTIONS, LAYOUTS, INIT_ROWS } from './state.js';
 
+let layoutMenu, algoMenu;
+
 export function updateSelectLogic() {
-  const layoutVal = document.getElementById('layout-type').value;
-  const algoSelect = document.getElementById('sort-algo');
-  const currentAlgo = algoSelect.value || cfg.algo;
+  const layout = document.getElementById('layout-type');
+  const algo = document.getElementById('sort-algo');
+  const options = ALGO_OPTIONS[layout.value];
+  if (!options.some(opt => opt.val === cfg.algo)) cfg.algo = 'random';
 
-  algoSelect.innerHTML = '';
-  const allowedOptions = ALGO_OPTIONS[layoutVal];
-  let isCurrentAlgoValid = false;
-
-  allowedOptions.forEach(opt => {
-    const newOption = document.createElement('option');
-    newOption.value = opt.val;
-    newOption.textContent = opt.text;
-    algoSelect.appendChild(newOption);
-    if (opt.val === currentAlgo) {
-      isCurrentAlgoValid = true;
-    }
-  });
-
-  if (isCurrentAlgoValid && currentAlgo) {
-    algoSelect.value = currentAlgo;
-    cfg.algo = currentAlgo;
-  } else {
-    algoSelect.value = 'random';
-    cfg.algo = 'random';
+  if (algoMenu) {
+    if (layoutMenu.getValue(true) !== layout.value) layoutMenu.setChoiceByValue(layout.value);
+    const choices = options.map(({ val, text }) => ({
+      value: val, label: text, selected: val === cfg.algo
+    }));
+    algoMenu.setChoices(choices, 'value', 'label', true, true, true);
+    return;
   }
+
+  algo.replaceChildren(...options.map(({ val, text }) => new Option(text, val, false, val === cfg.algo)));
+  if (!window.Choices) return;
+  const settings = { searchEnabled: false, shouldSort: false, itemSelectText: '', allowHTML: false };
+  layoutMenu = new window.Choices(layout, { ...settings, labelId: 'layout-type-label' });
+  algoMenu = new window.Choices(algo, { ...settings, labelId: 'sort-algo-label' });
 }
 
 export function getLayoutRows(type) {
@@ -130,7 +126,10 @@ export function onAlgoChange() {
 }
 
 export function onSeatCountChange() {
-  cfg.seatCount = Math.max(1, parseInt(document.getElementById('seat-count').value) || 30);
+  const input = document.getElementById('seat-count');
+  const count = Math.trunc(input.valueAsNumber);
+  cfg.seatCount = Number.isFinite(count) ? Math.max(1, Math.min(40, count)) : cfg.seatCount;
+  input.value = cfg.seatCount;
   initSeats();
 }
 

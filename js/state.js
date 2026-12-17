@@ -1,14 +1,9 @@
 export const state = {
   students: [],
   seats: [],
-  selectedSeatId: null,
-  dragSrcId: null,
-  overSeatId: null,
   countdownTimer: null,
   ctxTarget: null,
-  confirmCallback: null,
   teacherView: false,
-  showRoster: true,
   isArrangementCancelled: false,
   prevStateJson: null
 };

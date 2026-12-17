@@ -149,6 +149,10 @@ class Api:
         except Exception as e:
             return {'ok': False, 'error': str(e)}
 
+    def read_privacy_policy(self):
+        with open(resource_path('privacy.html'), encoding='utf-8') as policy:
+            return policy.read()
+
     def open_url(self, url: str):
         import webbrowser
         try:

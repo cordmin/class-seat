@@ -1,7 +1,7 @@
 import { state, cfg, INIT_ROWS, LAYOUTS, saveAutoState } from './state.js';
 import { initSeats, updateSelectLogic, onSeatCountChange, applyAlgo } from './layout.js';
 import { renderSeats, updateBadge } from './view.js';
-import { toast, updateStudentListPreview, customConfirm } from './ui.js';
+import { toast, customConfirm } from './ui.js';
 
 export function buildGridRow(id = '', name = '', gender = '') {
   const row = document.createElement('div');
@@ -84,16 +84,19 @@ function applyLoadedStudents(students) {
     ...st,
     id: cleanId(st.id)
   }));
-  updateStudentListPreview();
-  const seatInput = document.getElementById('seat-count');
-  if (seatInput) {
-    seatInput.value = state.students.length;
-    onSeatCountChange();
-    renderSeats();
-    updateBadge();
-  } else {
-    initSeats();
-    renderSeats();
+  document.getElementById('seat-count').value = state.students.length;
+  onSeatCountChange();
+
+  // 새 책상은 분단과 행 순서로 생성된다. 실행용 배치 방법은 유지한다.
+  const seats = state.seats.filter(seat => !seat.isGhost);
+  const ordered = applyAlgo(state.students, 'idAsc', seats);
+  seats.forEach((seat, i) => { seat.student = ordered[i] ?? null; });
+  renderSeats();
+  updateBadge();
+  saveAutoState();
+  if (ordered.length > seats.length) {
+    toast(`총 ${ordered.length}명 중 번호순으로 ${seats.length}명만 표시했습니다. 책상은 최대 40개입니다.`, true);
+    return;
   }
   toast(`${state.students.length}명의 학생 명단을 불러왔습니다.`);
 }
@@ -102,9 +105,9 @@ export async function downloadTemplate() {
   if (window.pywebview && window.pywebview.api && window.pywebview.api.download_template) {
     const res = await window.pywebview.api.download_template();
     if (res && res.ok) {
-      toast('양식을 성공적으로 내려받았습니다.');
+      toast('명단 양식을 내려받았습니다.');
     } else if (res && !res.ok && res.error) {
-      toast('저장 취소 또는 오류가 발생했습니다.', true);
+      toast('명단 양식을 저장하지 못했습니다.', true);
     }
     return;
   }
@@ -117,9 +120,9 @@ export async function downloadTemplate() {
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    toast('양식을 성공적으로 내려받았습니다.');
+    toast('명단 양식을 내려받았습니다.');
   } catch (e) {
-    toast('양식 다운로드 중 오류가 발생했습니다.', true);
+    toast('명단 양식을 내려받지 못했습니다.', true);
   }
 }
 
@@ -136,7 +139,7 @@ export async function loadStudentExcel() {
 
   // 순수 브라우저 환경 (GitHub Pages / Web App - SheetJS)
   if (typeof XLSX === 'undefined') {
-    toast('엑셀 라이브러리(SheetJS)를 로드할 수 없습니다.', true);
+    toast('엑셀 파일을 열 수 없습니다. 인터넷 연결을 확인해 주세요.', true);
     return;
   }
 
@@ -187,7 +190,7 @@ export async function loadStudentExcel() {
 
 export async function exportToExcel() {
   if (!state.seats.some(s => s.student)) {
-    toast('먼저 자리를 배치해주세요.', true);
+    toast('먼저 자리를 배치해 주세요.', true);
     return;
   }
 
@@ -214,16 +217,6 @@ export async function exportToExcel() {
 
   tableHtml += `<tr><th colspan="${totalColumns}" style="background-color:#2d4a2e; color:#a7f3c4; height:50px; font-size:16px;">${boardText}</th></tr>`;
   tableHtml += '<tr><td colspan="' + totalColumns + '" style="height:20px; border:none;"></td></tr>';
-  tableHtml += '<tr>';
-
-  cols.forEach((c, i) => {
-    const label = c.querySelector('.col-label').textContent;
-    tableHtml += `<th colspan="${colWidths[i]}" style="background-color:#f5ede3; color:#3e2410; padding:10px; font-size:14px; border:1px solid #d9bda0;">${label}</th>`;
-    if (i < cols.length - 1 && cfg.colGap > 0) {
-      tableHtml += `<th style="border:none; width:${spacerWidth}px;"></th>`;
-    }
-  });
-  tableHtml += '</tr>';
 
   let maxRows = 0;
   const gridData = [];
@@ -295,16 +288,6 @@ export async function exportToExcel() {
 
   tableHtml += '</table>';
   const htmlContent = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"></head><body>${tableHtml}
-  <!-- 불러온 명단 확인 모달 -->
-  <div id="student-list-modal" class="mbg" style="display:none; z-index:900;">
-    <div class="modal" style="width: min(400px, 92vw); max-height:80vh; display:flex; flex-direction:column; padding:0; overflow:hidden; border-radius:16px;">
-      <div style="padding:16px 20px; background:#F18BA7; color:#fff; display:flex; justify-content:space-between; align-items:center;">
-        <h3 style="margin:0; font-size:16px; color:#fff; font-weight:800;">현재 적용된 학생 명단</h3>
-        <button onclick="closeStudentModal()" style="background:none; border:none; color:#fff; font-size:24px; cursor:pointer; line-height:1;">&times;</button>
-      </div>
-      <div id="modal-student-list-content" style="padding:16px; overflow-y:auto; flex:1; background:var(--bg);"></div>
-    </div>
-  </div>
 </body>
 </html>`;
 
@@ -317,7 +300,7 @@ export async function exportToExcel() {
   if (window.pywebview && window.pywebview.api && window.pywebview.api.save_excel_file) {
     const result = await window.pywebview.api.save_excel_file(filename, htmlContent);
     if (result.ok) {
-      toast(`엑셀 저장 완료`);
+      toast('엑셀 파일을 저장했습니다.');
     } else if (result.error) {
       toast('저장 취소 또는 실패: ' + result.error, true);
     }
@@ -327,7 +310,7 @@ export async function exportToExcel() {
     a.href = URL.createObjectURL(blob);
     a.download = filename;
     a.click();
-    toast('엑셀 파일이 저장되었습니다!');
+    toast('엑셀 파일을 저장했습니다.');
   }
 }
 
@@ -335,20 +318,13 @@ function buildPrintContainer() {
   const seatsWrap = document.getElementById('seats-wrap');
   if (!seatsWrap) return null;
 
-  const showRoster = state.showRoster !== false;
-
   const printWrap = document.createElement('div');
   printWrap.id = 'temp-print-wrap';
 
-  if (showRoster) {
-    printWrap.style.cssText = 'position:fixed; left:50%; top:50%; width:max-content; max-width:none; background:#ffffff; padding:24px; box-sizing:border-box; display:flex; flex-direction:row; gap:24px; align-items:center; justify-content:center; transform:translate(-50%,-50%); transform-origin:center center; z-index:99999; border-radius:12px; --cell-w:108px; --cell-h:70px; --col-gap:32px; --row-gap:12px; --name-size:15px; --id-size:11px;';
-  } else {
-    // 명렬표 미포함 시: 칠판 및 분단배치만 단독 렌더링 (셀 크기 극대화)
-    printWrap.style.cssText = 'position:fixed; left:50%; top:50%; width:max-content; max-width:none; background:#ffffff; padding:28px; box-sizing:border-box; display:flex; flex-direction:row; gap:0px; align-items:center; justify-content:center; transform:translate(-50%,-50%); transform-origin:center center; z-index:99999; border-radius:12px; --cell-w:125px; --cell-h:80px; --col-gap:38px; --row-gap:14px; --name-size:16.5px; --id-size:12px;';
-  }
+  printWrap.style.cssText = 'position:fixed; left:50%; top:50%; width:max-content; max-width:none; background:#ffffff; padding:24px; box-sizing:border-box; display:flex; flex-direction:row; gap:24px; align-items:center; justify-content:center; transform:translate(-50%,-50%); transform-origin:center center; z-index:99999; border-radius:12px; --cell-w:100px; --cell-h:75px; --col-gap:32px; --row-gap:12px; --name-size:15px; --id-size:11px;';
 
-  // 1. 좌측 학생 명단 표 생성 (토글 활성화 시에만 포함)
-  if (showRoster) {
+  // 1. 좌측 학생 명렬표
+  {
     const listDiv = document.createElement('div');
     listDiv.style.cssText = 'width:145px; flex-shrink:0; box-sizing:border-box;';
     
@@ -387,9 +363,12 @@ function buildPrintContainer() {
   const rightWrap = document.createElement('div');
   rightWrap.style.cssText = 'flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; box-sizing:border-box; gap:14px;';
 
-  const bbEl = document.createElement('div');
-  bbEl.style.cssText = 'width:75%; max-width:440px; padding:12px 5px; background:#2e4a38; color:#ffffff; font-weight:900; text-align:center; border-radius:6px; font-size:15px; letter-spacing:4px; -webkit-print-color-adjust:exact; print-color-adjust:exact;';
-  bbEl.textContent = isTeacher ? '칠 판 (교사 시점)' : '칠 판';
+  // 화면과 똑같은 화이트보드 칠판 (적어 둔 글씨까지)
+  const bbEl = document.getElementById('blackboard-el').cloneNode(true);
+  bbEl.removeAttribute('id');
+  bbEl.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
+  bbEl.querySelector('.board-text')?.removeAttribute('contenteditable');
+  bbEl.style.cssText = 'margin:0; flex:none; -webkit-print-color-adjust:exact; print-color-adjust:exact;';
 
   const seatsWrapClone = seatsWrap.cloneNode(true);
   seatsWrapClone.id = 'seats-wrap-print';
@@ -417,12 +396,33 @@ function buildPrintContainer() {
 
 export async function saveAsImage() {
   if (!state.seats.some(s => s.student)) {
-    toast('먼저 학생 명단을 적용하고 자리를 배치해주세요.', true);
+    toast('먼저 학생 명단을 불러와 자리를 배치해 주세요.', true, document.querySelector(state.students.length ? '.arrange-btn' : '#btn-open-list'));
     return;
   }
   if (document.getElementById('temp-print-wrap')) return;
 
-  toast('이미지 생성 중...');
+  const today = new Date();
+  const yy = String(today.getFullYear()).slice(-2);
+  const mm = String(today.getMonth() + 1).padStart(2, '0');
+  const dd = String(today.getDate()).padStart(2, '0');
+  const filename = `자리배치(${yy}.${mm}.${dd}).png`;
+  const mobile = isMobileOrTablet();
+
+  // 컴퓨터 브라우저: 그림을 만들기 전에 저장할 곳부터 물어봄 (버튼을 누른 직후에만 창을 열 수 있음)
+  let fileHandle = null;
+  if (!window.pywebview && !mobile && window.showSaveFilePicker) {
+    try {
+      fileHandle = await window.showSaveFilePicker({
+        suggestedName: filename,
+        types: [{ description: 'PNG 이미지', accept: { 'image/png': ['.png'] } }],
+      });
+    } catch (err) {
+      if (err.name === 'AbortError') return toast('저장을 취소했습니다.');
+      // 다른 이유로 못 열면 아래에서 내려받기로 저장
+    }
+  }
+
+  toast('이미지를 만들고 있습니다.');
 
   const layout = buildPrintContainer();
   if (!layout) return;
@@ -437,12 +437,6 @@ export async function saveAsImage() {
   printWrap.style.transform = 'none';
   document.body.appendChild(printWrap);
 
-  const today = new Date();
-  const yy = String(today.getFullYear()).slice(-2);
-  const mm = String(today.getMonth() + 1).padStart(2, '0');
-  const dd = String(today.getDate()).padStart(2, '0');
-  const filename = `자리배치(${yy}.${mm}.${dd}).png`;
-
   try {
     const canvas = await html2canvas(printWrap, {
       backgroundColor: '#ffffff',
@@ -453,26 +447,54 @@ export async function saveAsImage() {
       scrollY: 0,
     });
 
-    const dataUrl = canvas.toDataURL('image/png');
     cleanup();
 
     if (window.pywebview && window.pywebview.api && window.pywebview.api.save_file) {
-      const result = await window.pywebview.api.save_file(filename, dataUrl);
+      // exe 프로그램: 파이썬이 저장 위치를 물어봄
+      const result = await window.pywebview.api.save_file(filename, canvas.toDataURL('image/png'));
       if (result.ok) {
-        toast(`저장 완료`);
+        toast('이미지를 저장했습니다.');
       } else if (result.error) {
         toast('저장 취소 또는 실패: ' + result.error, true);
       }
+      return;
+    }
+
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    const file = new File([blob], filename, { type: 'image/png' });
+
+    if (fileHandle) {
+      const writable = await fileHandle.createWritable();
+      await writable.write(blob);
+      await writable.close();
+      toast('이미지를 저장했습니다.');
+    } else if (mobile && navigator.canShare && navigator.canShare({ files: [file] })) {
+      await shareImage(file);
     } else {
+      const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.download = filename;
-      link.href = dataUrl;
+      link.href = url;
       link.click();
-      toast('이미지가 저장되었습니다!');
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      toast('이미지를 저장했습니다.');
     }
   } catch (err) {
     cleanup();
     toast('이미지 생성 실패: ' + err.message, true);
+  }
+}
+
+// 휴대폰·태블릿: 공유 창을 열어 "이미지 저장"으로 사진에 저장
+async function shareImage(file) {
+  try {
+    await navigator.share({ files: [file] });
+    toast('이미지를 저장했습니다.');
+  } catch (err) {
+    if (err.name === 'AbortError') return;
+    if (err.name !== 'NotAllowedError') throw err;
+    // 그림 만드는 데 시간이 걸려 공유 창을 바로 못 열었으면, 버튼을 한 번 더 누르게 함
+    customConfirm('이미지가 준비됐어요', '저장하기를 누르면 사진에 저장하거나 다른 곳으로 보낼 수 있어요.', () => shareImage(file), '저장하기');
   }
 }
 
@@ -485,12 +507,12 @@ export function isMobileOrTablet() {
 
 export async function printScreen() {
   if (isMobileOrTablet()) {
-    toast('모바일/태블릿 환경에서는 직접 인쇄를 지원하지 않습니다. [이미지로 저장] 후 갤러리(사진 앱)에서 인쇄해 주세요.', true);
+    toast('휴대폰이나 태블릿에서는 이미지를 저장한 뒤 사진 앱에서 인쇄해 주세요.', true);
     return;
   }
 
   if (!state.seats.some(s => s.student)) {
-    toast('먼저 학생 명단을 적용하고 자리를 배치해주세요.', true);
+    toast('먼저 학생 명단을 불러와 자리를 배치해 주세요.', true, document.querySelector(state.students.length ? '.arrange-btn' : '#btn-open-list'));
     return;
   }
 
@@ -499,7 +521,7 @@ export async function printScreen() {
   const oldPrintWrap = document.getElementById('temp-print-wrap');
   if (oldPrintWrap) oldPrintWrap.remove();
 
-  toast('인쇄 이미지를 생성하는 중입니다...');
+  toast('인쇄를 준비하고 있습니다.');
 
   const layout = buildPrintContainer();
   if (!layout) return;
@@ -586,7 +608,7 @@ export async function saveFile() {
   if (window.pywebview && window.pywebview.api && window.pywebview.api.save_data_file) {
     const result = await window.pywebview.api.save_data_file(filename, jsonStr);
     if (result.ok) {
-      toast(`저장 완료`);
+      toast('파일을 저장했습니다.');
     } else if (result.error) {
       toast('저장 취소 또는 실패: ' + result.error, true);
     }
@@ -596,7 +618,7 @@ export async function saveFile() {
     a.href = URL.createObjectURL(blob);
     a.download = filename;
     a.click();
-    toast('파일이 저장되었습니다.');
+    toast('파일을 저장했습니다.');
   }
 }
 
@@ -642,8 +664,6 @@ export function processLoadedData(jsonStr) {
           inputs[2].value = st.gender || '';
         }
       });
-      updateStudentListPreview();
-      document.getElementById('student-count-info').textContent = `총 ${state.students.length}명 등록됨`;
     }
     if (d.cfg) Object.assign(cfg, d.cfg);
     document.getElementById('seat-count').value = cfg.seatCount;
@@ -681,14 +701,14 @@ export function processLoadedData(jsonStr) {
 
     renderSeats();
     updateBadge();
-    toast('불러왔습니다.');
+    toast('자리 배치를 불러왔습니다.');
   } catch {
     toast('잘못된 파일 형식입니다.', true);
   }
 }
 
 export function resetStudentList() {
-  customConfirm('학생 명단과 배치된 책상의 학생 정보를 모두 초기화하시겠습니까?', () => {
+  customConfirm('학생 명단을 초기화할까요?', '학생 명단과 자리 배치, 고정석 설정이 지워집니다. 책상 배열과 제외석은 그대로 남습니다.', () => {
     state.students = [];
     if (state.seats && Array.isArray(state.seats)) {
       state.seats.forEach(s => {
@@ -699,14 +719,13 @@ export function resetStudentList() {
     }
 
     renderSeats();
-    updateStudentListPreview();
 
     const rows = document.querySelectorAll('#student-grid-body .student-row');
     rows.forEach(r => {
       r.querySelectorAll('input').forEach(i => i.value = '');
     });
 
-    toast('학생 명단 및 좌석 정보가 초기화되었습니다.');
+    toast('학생 명단과 자리 배치를 초기화했습니다.');
     if (typeof saveAutoState === 'function') saveAutoState();
   });
 }
