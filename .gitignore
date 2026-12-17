@@ -1,6 +1,7 @@
-build/
-dist/
-__pycache__/
-*.pyc
-*.spec
-temp_restore/
+# 배포 도구가 만드는 파일
+.dorms-check/
+answers.json
+
+# 편집기·에이전트 설정
+.claude/
+.agents/

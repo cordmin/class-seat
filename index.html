@@ -7,24 +7,17 @@
   <meta name="description" content="선생님을 위한 편리하고 예쁜 학급 자리배치 웹 프로그램">
   <meta property="og:title" content="학급 자리배치 프로그램">
   <meta property="og:description" content="선생님을 위한 편리하고 예쁜 학급 자리배치 웹 프로그램">
-  <meta property="og:image" content="https://cordmin.github.io/class-seat/loopy.png">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' 'unsafe-eval' https://fonts.googleapis.com https://fonts.gstatic.com https://cdnjs.cloudflare.com data: blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self';">
   <meta http-equiv="X-Frame-Options" content="DENY">
   <meta http-equiv="X-Content-Type-Options" content="nosniff">
   <meta http-equiv="Referrer-Policy" content="strict-origin-when-cross-origin">
   <meta http-equiv="Permissions-Policy" content="camera=(), microphone=(), geolocation=()">
-  <link rel="icon" type="image/x-icon" href="loopy.ico">
-  <!-- 카운트다운 이미지 사전 로드(Preload)로 깜빡임 및 지연 방지 -->
-  <link rel="preload" as="image" href="loopy/5.webp" type="image/webp">
-  <link rel="preload" as="image" href="loopy/4.webp" type="image/webp">
-  <link rel="preload" as="image" href="loopy/3.webp" type="image/webp">
-  <link rel="preload" as="image" href="loopy/2.webp" type="image/webp">
-  <link rel="preload" as="image" href="loopy/1.webp" type="image/webp">
+  <link rel="icon" href="favicon.ico?v=l1">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Gowun+Dodum&family=Noto+Sans+KR:wght@400;700;900&family=Poor+Story&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/choices.min.css">
-  <link rel="stylesheet" href="css/style.css?v=20261217be">
+  <link rel="stylesheet" href="css/style.css?v=20261217one1">
   <script defer src="js/choices.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -42,7 +35,7 @@
         </button>
         <button id="btn-open-list" class="exec-btn-sm outline" style="flex:1; display:inline-flex; align-items:center; justify-content:center;" onclick="loadStudentExcel()">
           <svg width="1.25em" height="1.25em" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2z"/></svg>
-          명단 열기
+          불러오기
         </button>
         <button class="exec-btn-sm reset-btn" onclick="resetStudentList()" aria-label="명단 초기화">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -102,7 +95,7 @@
     <!-- 자리 배치 및 실행 카드 -->
     <div class="card">
       <div class="card-head">
-        <div style="display:flex; align-items:center; justify-content:space-between; width:100%;">
+        <div class="grid2">
           <div style="display:flex; align-items:center; gap:5px;">
             <label class="switch">
               <input type="checkbox" id="countdown-opt" checked>
@@ -119,7 +112,15 @@
           </div>
         </div>
       </div>
-      <div class="card-body" style="display:flex; gap:8px;">
+      <div class="card-body start-row" style="display:flex; gap:8px;">
+        <button class="exec-btn sound-btn" id="sound-btn" type="button" onclick="cycleSound()" data-level="1" title="소리 켬 (누르면 바뀜)" aria-label="자리 공개 음악 소리 켬">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M11 5 6 9H2v6h4l5 4z" fill="currentColor"/>
+            <path class="wave1" d="M15.5 8.5a5 5 0 0 1 0 7"/>
+            <path class="wave2" d="M18.5 5.5a9.5 9.5 0 0 1 0 13"/>
+            <path class="mute" d="m16 9.5 5 5m0-5-5 5"/>
+          </svg>
+        </button>
         <button class="exec-btn arrange-btn" onclick="executeArrangement()">자리 배치 START</button>
       </div>
     </div>
@@ -149,25 +150,28 @@
 
   <div id="workspace">
     <div id="board-area">
-      <div class="blackboard" id="blackboard-el"><div class="board-text" id="board-text" title="눌러서 칠판 글씨를 바꿀 수 있어요"></div></div>
+      <div class="blackboard" id="blackboard-el"><div class="board-text" id="board-text" title="눌러서 칠판 글씨를 바꿀 수 있어요"></div>
+        <div class="show-counter">
+          <div class="show-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div id="countdown-num-text" role="status">10</div>
+          <div class="show-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
+      </div>
       <div class="board-spacer"></div>
       <div id="seats-wrap">
         <div id="seats-container" class="cols-container"></div>
       </div>
+      <div class="countdown-sub-hint">클릭 또는 ESC로 배치 중단</div>
     </div>
   </div>
 </div>
 
-<!-- 카운트다운 화면 중앙 오버레이 -->
-<div id="countdown-overlay" class="countdown-mbg" style="display:none;">
-  <div class="countdown-content">
-    <div class="countdown-img-wrap">
-      <img id="countdown-char-img" src="" alt="캐릭터">
-    </div>
-    <div id="countdown-num-text">5</div>
-    <div class="countdown-sub-hint">클릭 또는 ESC 누르면 배치 취소</div>
-  </div>
-</div>
+<!-- 음원은 js/view.js의 preloadSeatMusic이 보관함에 받아 둔다. 두 번 받지 않도록 여기서는 미리 받지 않는다. -->
+<audio id="countdown-music" src="css/cancan.mp3" preload="none"></audio>
+<dialog id="countdown-overlay" aria-label="자리 배치 카운트다운">
+  <div class="stage-lights" aria-hidden="true"></div>
+  <div class="confetti" aria-hidden="true"></div>
+</dialog>
 
 <div id="toast" role="status" aria-atomic="true"></div>
 
@@ -198,14 +202,14 @@
 <script type="importmap">
 {
   "imports": {
-    "./js/view.js": "./js/view.js?v=20261217as",
+    "./js/view.js": "./js/view.js?v=20261217snd2",
     "./js/ui.js": "./js/ui.js?v=20261217aj",
-    "./js/state.js": "./js/state.js?v=20261217ah",
-    "./js/io.js": "./js/io.js?v=20261217an",
+    "./js/state.js": "./js/state.js?v=20261217num1",
+    "./js/io.js": "./js/io.js?v=20261217aq",
     "./js/layout.js": "./js/layout.js?v=20261217e"
   }
 }
 </script>
-<script type="module" src="js/app.js?v=20261217ak"></script>
+<script type="module" src="js/app.js?v=20261217snd1"></script>
 </body>
 </html>

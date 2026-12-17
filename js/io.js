@@ -321,20 +321,21 @@ function buildPrintContainer() {
   const printWrap = document.createElement('div');
   printWrap.id = 'temp-print-wrap';
 
-  printWrap.style.cssText = 'position:fixed; left:50%; top:50%; width:max-content; max-width:none; background:#ffffff; padding:24px; box-sizing:border-box; display:flex; flex-direction:row; gap:24px; align-items:center; justify-content:center; transform:translate(-50%,-50%); transform-origin:center center; z-index:99999; border-radius:12px; --cell-w:100px; --cell-h:75px; --col-gap:32px; --row-gap:12px; --name-size:15px; --id-size:11px;';
+  printWrap.style.cssText = 'position:fixed; right:100%; top:0; pointer-events:none; width:max-content; max-width:none; background:#ffffff; padding:24px; box-sizing:border-box; display:flex; flex-direction:row; gap:24px; align-items:center; justify-content:center; border-radius:12px; --cell-w:100px; --cell-h:75px; --col-gap:32px; --row-gap:12px; --name-size:15px; --id-size:11px;';
 
   // 1. 좌측 학생 명렬표
   {
     const listDiv = document.createElement('div');
+    listDiv.className = 'roster';
     listDiv.style.cssText = 'width:145px; flex-shrink:0; box-sizing:border-box;';
     
     let tableHtml = `
-      <table style="width:100%; border-collapse:collapse; font-family:'Noto Sans KR', 'Malgun Gothic', sans-serif; font-size:11px; border:2px solid #000000; table-layout:fixed;">
+      <table style="width:100%; border-collapse:separate; border-spacing:0; font-family:'Noto Sans KR', 'Malgun Gothic', sans-serif; font-size:11px; table-layout:fixed;">
         <thead>
           <tr style="background:#fce7f3; color:#000000; font-size:11.5px; font-weight:900; -webkit-print-color-adjust:exact; print-color-adjust:exact;">
-            <th style="border:1px solid #000000; padding:4px 1px; width:34px; text-align:center;">번호</th>
-            <th style="border:1px solid #000000; padding:4px 2px; text-align:center;">이 름</th>
-            <th style="border:1px solid #000000; padding:4px 1px; width:34px; text-align:center;">성별</th>
+            <th style="padding:4px 1px; width:34px; text-align:center;">번호</th>
+            <th style="padding:4px 2px; text-align:center;">이 름</th>
+            <th style="padding:4px 1px; width:34px; text-align:center;">성별</th>
           </tr>
         </thead>
         <tbody>
@@ -347,9 +348,9 @@ function buildPrintContainer() {
     sortedStudents.forEach(st => {
       tableHtml += `
         <tr style="background:#ffffff;">
-          <td style="border:1px solid #000000; padding:3px 1px; text-align:center; font-weight:700; color:#000000;">${st.id || ''}</td>
-          <td style="border:1px solid #000000; padding:3px 2px; text-align:center; font-weight:700; color:#000000; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${st.name || ''}</td>
-          <td style="border:1px solid #000000; padding:3px 1px; text-align:center; color:#000000;">${st.gender || ''}</td>
+          <td style="padding:3px 1px; text-align:center; font-weight:700; color:#000000;">${st.id || ''}</td>
+          <td style="padding:3px 2px; text-align:center; font-weight:700; color:#000000; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${st.name || ''}</td>
+          <td style="padding:3px 1px; text-align:center; color:#000000;">${st.gender || ''}</td>
         </tr>
       `;
     });
@@ -428,13 +429,6 @@ export async function saveAsImage() {
   if (!layout) return;
 
   const { printWrap, cleanup } = layout;
-  printWrap.style.position = 'absolute';
-  printWrap.style.left = '0';
-  printWrap.style.top = '0';
-  printWrap.style.zIndex = '-99999';
-  printWrap.style.opacity = '1';
-  printWrap.style.pointerEvents = 'none';
-  printWrap.style.transform = 'none';
   document.body.appendChild(printWrap);
 
   try {
@@ -527,13 +521,6 @@ export async function printScreen() {
   if (!layout) return;
 
   const { printWrap, cleanup } = layout;
-  printWrap.style.position = 'absolute';
-  printWrap.style.left = '0';
-  printWrap.style.top = '0';
-  printWrap.style.zIndex = '-99999';
-  printWrap.style.opacity = '1';
-  printWrap.style.pointerEvents = 'none';
-  printWrap.style.transform = 'none';
   document.body.appendChild(printWrap);
 
   try {

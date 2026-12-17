@@ -1,11 +1,8 @@
 export const state = {
   students: [],
   seats: [],
-  countdownTimer: null,
   ctxTarget: null,
-  teacherView: false,
-  isArrangementCancelled: false,
-  prevStateJson: null
+  teacherView: false
 };
 
 export const cfg = {
@@ -24,14 +21,14 @@ export const INIT_ROWS = 10;
 
 export const ALGO_OPTIONS = {
   single: [
-    { val: 'random', text: '무작위' },
+    { val: 'random', text: '랜덤 배치' },
     { val: 'idAsc', text: '번호 순서' },
     { val: 'genderMixRow', text: '남녀 줄별 교차' },
     { val: 'genderMixCluster', text: '남녀 분단 교차' },
     { val: 'genderSeparate', text: '남녀 최대 분리' }
   ],
   pair: [
-    { val: 'random', text: '무작위' },
+    { val: 'random', text: '랜덤 배치' },
     { val: 'idAsc', text: '번호 순서' },
     { val: 'genderPair', text: '남녀 짝궁' },
     { val: 'genderMixCluster', text: '남녀 분단 교차' },
@@ -39,7 +36,7 @@ export const ALGO_OPTIONS = {
     { val: 'genderSeparate', text: '남녀 최대 분리' }
   ],
   group: [
-    { val: 'random', text: '무작위' },
+    { val: 'random', text: '랜덤 배치' },
     { val: 'idAsc', text: '번호 순서' },
     { val: 'genderMixRow', text: '남녀 줄별 교차' },
     { val: 'genderMixCluster', text: '남녀 분단 교차' },
@@ -48,7 +45,7 @@ export const ALGO_OPTIONS = {
     { val: 'genderSameGroup', text: '동성 짝궁' }
   ],
   group6: [
-    { val: 'random', text: '무작위' },
+    { val: 'random', text: '랜덤 배치' },
     { val: 'idAsc', text: '번호 순서' },
     { val: 'genderMixRow', text: '남녀 줄별 교차' },
     { val: 'genderMixCluster', text: '남녀 분단 교차' },

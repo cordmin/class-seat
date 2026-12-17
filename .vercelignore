@@ -1,5 +1,3 @@
-main.py
-requirements.txt
-*.spec
+# 배포 도구가 만드는 파일
 .dorms-check/
 answers.json

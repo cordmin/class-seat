@@ -3,51 +3,15 @@ import { getLayoutRows, applyAlgo } from './layout.js';
 import { toast, customConfirm } from './ui.js';
 import { cleanId } from './io.js';
 
-// 카운트다운 루피 이미지 WebP 캐시 및 프리로드 관리
-const COUNTDOWN_IMAGES = {};
-let countdownPreloadPromise = null;
-
-export function preloadCountdownImages() {
-  if (countdownPreloadPromise) return countdownPreloadPromise;
-
-  const counts = [5, 4, 3, 2, 1];
-  const promises = counts.map(n => {
-    return new Promise((resolve) => {
-      const img = new Image();
-      img.onload = () => {
-        COUNTDOWN_IMAGES[n] = img.src;
-        resolve(img.src);
-      };
-      img.onerror = () => {
-        // WebP 미지원 또는 로드 실패 시 PNG 폴백
-        const fallback = new Image();
-        fallback.onload = () => {
-          COUNTDOWN_IMAGES[n] = fallback.src;
-          resolve(fallback.src);
-        };
-        fallback.onerror = () => {
-          COUNTDOWN_IMAGES[n] = `loopy/${n}.png`;
-          resolve(COUNTDOWN_IMAGES[n]);
-        };
-        fallback.src = `loopy/${n}.png`;
-      };
-      img.src = `loopy/${n}.webp`;
-    });
-  });
-
-  countdownPreloadPromise = Promise.all(promises);
-  return countdownPreloadPromise;
+export function renderSeats() {
+  fillSeats(document.getElementById('seats-container'), state.seats);
+  fitToWorkspace();
 }
 
-// 스크립트 로드 즉시 백그라운드 프리로드 시작
-preloadCountdownImages();
-
-export function renderSeats() {
-  const container = document.getElementById('seats-container');
-  if (!container) return;
+function fillSeats(container, seats) {
   container.innerHTML = '';
 
-  if (state.seats.length === 0) {
+  if (seats.length === 0) {
     container.innerHTML = '<div style="padding:40px;color:#9ca3af;text-align:center;">학생 명단을 등록하고<br>자리 배치를 실행하세요.</div>';
     return;
   }
@@ -56,7 +20,7 @@ export function renderSeats() {
   const rowPattern = getLayoutRows(cfg.layoutType);
   const colGroups = {};
 
-  for (const seat of state.seats) {
+  for (const seat of seats) {
     if (!colGroups[seat.colIdx]) colGroups[seat.colIdx] = [];
     colGroups[seat.colIdx].push(seat);
   }
@@ -135,7 +99,6 @@ export function renderSeats() {
     });
   }
 
-  fitToWorkspace();
 }
 
 export function createSeatEl(seat) {
@@ -147,7 +110,6 @@ export function createSeatEl(seat) {
   else if (seat.excluded) cls += ' excluded';
   else {
     cls += seat.student ? ' desk occupied' : ' desk'; // 책상·의자 그림
-    if (state.teacherView) cls += ' tv'; // 교사 시점: 의자가 위쪽
   }
   if (seat.isLocked && !seat.isGhost && !seat.excluded) cls += ' locked';
 
@@ -374,7 +336,8 @@ let spotSeatEl = null;
 function placeCtx() {
   const menu = document.getElementById('ctx-menu');
   const r = spotSeatEl.getBoundingClientRect();
-  const GAP = 6, M = 8, w = menu.offsetWidth;
+  const padding = 4;
+  const GAP = padding + 6, M = 8, w = menu.offsetWidth;
   menu.style.maxHeight = '';
   let h = menu.offsetHeight;
   const fitsRight = r.right + GAP + w <= innerWidth - M;
@@ -393,12 +356,15 @@ function placeCtx() {
   Object.assign(menu.style, { left: `${left}px`, top: `${top}px`, transformOrigin: `${ax - left}px ${ay - top}px` });
   // 누른 책상만 밝게 비추고 나머지는 어둡게
   Object.assign(document.getElementById('ctx-spot').style, {
-    left: `${r.left - 4}px`, top: `${r.top - 4}px`, width: `${r.width + 8}px`, height: `${r.height + 8}px`,
+    left: `${r.left - padding}px`, top: `${r.top - padding}px`,
+    width: `${r.width + 2 * padding}px`, height: `${r.height + 2 * padding}px`,
   });
 }
 
 function spotlightSeat(seatEl) {
   spotSeatEl = seatEl;
+  // 마우스를 올렸을 때의 움직임을 해제한 뒤 실제 책상 위치를 잰다.
+  seatEl.classList.add('ctx-target');
   placeCtx();
   const dim = document.getElementById('ctx-dim');
   dim.oncontextmenu = (e) => { e.preventDefault(); closeCtx(); };
@@ -406,6 +372,7 @@ function spotlightSeat(seatEl) {
 }
 
 export function closeCtx() {
+  spotSeatEl?.classList.remove('ctx-target');
   spotSeatEl = null;
   document.getElementById('ctx-menu')?.classList.remove('open');
   document.getElementById('ctx-dim')?.classList.remove('open');
@@ -417,8 +384,9 @@ export function executeArrangement() {
     return;
   }
 
-  const previousSeatsState = JSON.stringify(state.seats);
-  const availSeats = state.seats.filter(s => !s.isGhost && !s.excluded);
+  if (document.getElementById('countdown-overlay').open) return;
+  const seats = state.seats.map(seat => ({ ...seat }));
+  const availSeats = seats.filter(s => !s.isGhost && !s.excluded);
   const lockedSeats = availSeats.filter(s => s.fixedFor);
   const freeSeats = availSeats.filter(s => !s.fixedFor);
 
@@ -446,152 +414,314 @@ export function executeArrangement() {
   }
 
   assignTargetSeats.forEach((seat, i) => { seat.student = freeStudents[i] || null; seat.isLocked = false; });
-  state.seats.filter(s => s.isGhost || s.excluded).forEach(s => s.student = null);
+  seats.filter(s => s.isGhost || s.excluded).forEach(s => s.student = null);
 
+  const useCountdown = document.getElementById('countdown-opt').checked;
+  if (useCountdown) {
+    startArrangeCountdown(seats);
+  } else {
+    state.seats = seats;
+    renderSeats();
+    saveAutoState();
+  }
   if (window.matchMedia('(max-width: 960px)').matches) {
     document.getElementById('main').scrollIntoView({ block: 'start' });
   }
-  const useCountdown = document.getElementById('countdown-opt').checked;
-  if (useCountdown) {
-    // 카운트다운 완료 후 renderSeats()가 실행되도록 카운트다운 시작
-    startArrangeCountdown(previousSeatsState);
-  } else {
-    renderSeats();
-  }
 }
 
-let currentCancelClickHandler = null;
+// 캉캉 후렴의 박 시각(초). css/cancan.mp3에서 librosa로 박을 찾고 실제 음 시작에 맞췄다.
+// 연주 템포가 조금씩 흔들려서 일정한 간격 대신 이 표를 쓴다. 음원을 바꾸면 다시 뽑아야 한다.
+// 2/4박자라 짝수 번째가 '쿵'(마디 첫 박, 저음이 셈), 홀수 번째가 '짝'이다.
+// 16마디가 8마디씩 두 구절이고, 맨 끝 값은 마지막 화음이다.
+const BEATS = [
+  0.052, 0.374, 0.691, 0.998, 1.300, 1.637, 1.968, 2.258, 2.566, 2.891, 3.210,
+  3.512, 3.820, 4.122, 4.423, 4.719, 5.050, 5.393, 5.712, 5.997, 6.310, 6.641,
+  6.960, 7.262, 7.570, 7.895, 8.214, 8.510, 8.818, 9.108, 9.416, 9.752, 10.083
+];
+const BARS = 16;
+const FINALE = BEATS[BARS * 2];
+const DOWN = new Set(BEATS.filter((_, i) => i % 2 === 0));
+// 화면이 소리보다 늦어 보이면 +, 빨라 보이면 - 쪽으로 조절한다(초).
+const NUDGE = 0;
+const COLORS = ['#ff93b6', '#ffd875', '#93eac8', '#a3cfff', '#ffffff', '#d3a6ff'];
 
-export function cleanupCountdownEvents() {
-  if (currentCancelClickHandler) {
-    window.removeEventListener('click', currentCancelClickHandler, true);
-    currentCancelClickHandler = null;
-  }
-  const overlay = document.getElementById('countdown-overlay');
-  if (overlay) {
-    overlay.style.display = 'none';
-  }
+// 0..n-1(n은 2의 거듭제곱)을 비트를 뒤집은 차례로 늘어놓는다. 앞에서 몇 개를 골라도 고르게 흩어진다.
+function spread(n) {
+  const rev = x => {
+    let r = 0;
+    for (let m = 1; m < n; m <<= 1, x >>= 1) r = r << 1 | x & 1;
+    return r;
+  };
+  return [...Array(n).keys()].sort((a, b) => rev(a) - rev(b));
 }
 
-export function cancelArrangement() {
-  state.isArrangementCancelled = true;
-  clearInterval(state.countdownTimer);
-  state.countdownTimer = null;
-  cleanupCountdownEvents();
-  if (state.prevStateJson) {
-    state.seats = JSON.parse(state.prevStateJson);
-  }
-  renderSeats();
-  toast('자리 배치를 취소했습니다.');
+// from번째 박부터 bars마디 안에서 학생 count명이 나올 시각을 고른다.
+// 쿵 → 짝 → 반 박 순서로 채우고 같은 종류 안에서는 고르게 흩어 고르므로,
+// 24명이면 '쿵 · 쿵 짝', 32명이면 모든 박, 그보다 많으면 '쿵 짝짝' 같은 일정한 무늬가 된다.
+function pickBeats(count, from, bars) {
+  const order = spread(bars);
+  const slots = [
+    ...order.map(b => BEATS[from + 2 * b]),
+    // 짝은 한 마디씩 밀어 고른다. 그래야 구절 첫 '쾅' 뒤의 쉼표가 맨 나중에 채워진다.
+    ...order.map(b => BEATS[from + 2 * ((b + 1) % bars) + 1]),
+    // 반 박은 구절 끝, 다음 구절로 넘어가는 자리부터 채운다.
+    ...spread(bars * 2).map(j => {
+      const k = from + bars * 2 - 1 - j;
+      return (BEATS[k] + BEATS[k + 1]) / 2;
+    })
+  ];
+  return Array.from({ length: count }, (_, i) => slots[i % slots.length]).sort((a, b) => a - b);
 }
 
-export function playMarimbaStep(n) {
+// 처음 들어올 때 캉캉 음원을 통째로 받아 브라우저 보관함(Cache Storage)에 넣고,
+// 다음부터는 보관함에서 꺼내 쓴다. 그래서 START를 누를 때 인터넷을 기다리지 않는다.
+// 음원 파일을 바꾸면 v1 숫자를 올려야 새로 받는다.
+// 자리 공개 음악 소리: 누를 때마다 켬 ↔ 끔. 고른 상태는 다음에 열어도 그대로다.
+const SOUND_KEY = 'seat-sound-level';
+const SOUND_LEVELS = [{ volume: 0, label: '소리 끔' }, { volume: 1, label: '소리 켬' }];
+function setSoundLevel(level) {
+  const btn = document.getElementById('sound-btn');
+  const { volume, label } = SOUND_LEVELS[level];
+  document.getElementById('countdown-music').volume = volume;
+  btn.dataset.level = level;
+  btn.title = `${label} (누르면 바뀜)`;
+  btn.setAttribute('aria-label', `자리 공개 음악 ${label}`);
+  localStorage.setItem(SOUND_KEY, level);
+}
+export function initSoundButton() {
+  const saved = Number(localStorage.getItem(SOUND_KEY) ?? 1);
+  setSoundLevel(SOUND_LEVELS[saved] ? saved : 1);
+}
+export function cycleSound() {
+  setSoundLevel(document.getElementById('sound-btn').dataset.level === '0' ? 1 : 0);
+}
+
+const MUSIC_CACHE = 'seat-music-v1';
+export async function preloadSeatMusic() {
+  const music = document.getElementById('countdown-music');
+  const url = music.getAttribute('src');
   try {
-    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    if (audioCtx.state === 'suspended') audioCtx.resume();
-    const freqs = [523.25, 587.33, 659.25, 698.46, 783.99];
-    const idx = 5 - n;
-    const freq = freqs[Math.max(0, Math.min(idx, freqs.length - 1))];
-
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
-    gain.gain.setValueAtTime(0.42, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.25);
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-    osc.start();
-    osc.stop(audioCtx.currentTime + 0.25);
-  } catch (e) {}
-}
-
-export function playMarimbaFanfare() {
-  try {
-    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    if (audioCtx.state === 'suspended') audioCtx.resume();
-    const freqs = [523.25, 659.25, 783.99, 1046.50];
-    freqs.forEach((f, i) => {
-      setTimeout(() => {
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(f, audioCtx.currentTime);
-        gain.gain.setValueAtTime(0.36, audioCtx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.4);
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start();
-        osc.stop(audioCtx.currentTime + 0.4);
-      }, i * 70);
-    });
-  } catch (e) {}
-}
-
-export async function startArrangeCountdown(prevState) {
-  state.isArrangementCancelled = false;
-  state.prevStateJson = prevState;
-  cleanupCountdownEvents();
-
-  // 이미지가 아직 로딩 중이라면 로드 완료를 보장한 뒤 카운트다운 시작
-  if (!COUNTDOWN_IMAGES[5]) {
-    await preloadCountdownImages();
-    if (state.isArrangementCancelled) return;
-  }
-
-  let n = 5;
-
-  const overlay = document.getElementById('countdown-overlay');
-  const charImg = document.getElementById('countdown-char-img');
-  const numText = document.getElementById('countdown-num-text');
-
-  const updateCountdownDisplay = (count) => {
-    if (overlay && charImg && numText) {
-      charImg.style.animation = 'none';
-      numText.style.animation = 'none';
-      void charImg.offsetWidth;
-      void numText.offsetWidth;
-
-      charImg.src = COUNTDOWN_IMAGES[count] || `loopy/${count}.webp`;
-      numText.textContent = count;
-
-      charImg.style.animation = 'countdownPop 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards';
-      numText.style.animation = 'countdownPop 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards';
-      overlay.style.display = 'flex';
+    const cache = await caches.open(MUSIC_CACHE);
+    if (!await cache.match(url)) await cache.add(url);
+    const blob = await (await cache.match(url)).blob();
+    // 공연 중에 소리를 바꿔 끼우면 끊기므로 그때는 원래 주소로 둔다.
+    if (!document.getElementById('countdown-overlay').open) music.src = URL.createObjectURL(blob);
+    for (const key of await caches.keys()) {
+      if (key.startsWith('seat-music-') && key !== MUSIC_CACHE) caches.delete(key);
     }
+  } catch (err) {
+    // file://로 여는 EXE처럼 보관함을 못 쓰면 <audio>가 직접 미리 받는다.
+    console.warn('음원 미리 받기', err);
+    music.preload = 'auto';
+  }
+}
+
+// Musopen 공개 녹음에서 후렴과 종지를 편집하고 저음과 잔향을 보강했다.
+// https://commons.wikimedia.org/wiki/File:Offenbach_-_Orpheus_in_the_Underworld_-_Overture,_Can_Can_section.ogg
+// 소리가 실제로 나기 시작한 순간을 0초로 삼는 음악 시계를 돌려준다.
+function playSeatMusic() {
+  const music = document.getElementById('countdown-music');
+  let anchor = null;
+  music.currentTime = 0;
+  music.play().then(() => { anchor = performance.now() - music.currentTime * 1000; }).catch(err => {
+    if (err.name !== 'AbortError') console.warn('카운트다운 오디오', err);
+    anchor = performance.now();
+  });
+  // 음원이 늦게 오면 2초 뒤 화면부터 시작하고, 소리가 나면 그 시각으로 다시 맞춘다.
+  setTimeout(() => { anchor ??= performance.now(); }, 2000);
+  return {
+    now: () => anchor === null ? -1
+      : (music.paused ? (performance.now() - anchor) / 1000 : music.currentTime) + NUDGE,
+    stop: () => music.pause()
+  };
+}
+
+const center = el => {
+  const r = el.getBoundingClientRect();
+  return [r.left + r.width / 2, r.top + r.height / 2, r.width];
+};
+
+// 한 점에서 색 알갱이가 사방으로 터진다.
+function burst(layer, x, y, count, reach) {
+  for (let i = 0; i < count; i++) {
+    const dot = document.createElement('i');
+    dot.className = 'burst';
+    dot.style.cssText = `left:${x}px;top:${y}px;color:${COLORS[i % COLORS.length]}`;
+    layer.appendChild(dot);
+    const a = (i + Math.random() * .6) / count * 2 * Math.PI;
+    const d = reach * (.6 + Math.random() * .5);
+    dot.animate([
+      { transform: 'scale(1.4)', opacity: 1 },
+      { transform: `translate(${Math.cos(a) * d}px,${Math.sin(a) * d}px) scale(.2)`, opacity: 0 }
+    ], { duration: 560, easing: 'cubic-bezier(.15,.8,.3,1)' }).onfinish = () => dot.remove();
+  }
+}
+
+// 별이 숫자에서 책상까지 일직선으로 점점 빨라지며 날아가 박 순간에 꽂힌다(초).
+const FLY = .16;
+const HIT = .12; // 꽂힌 뒤 터지며 사라지는 시간
+
+function sendSpark(number, desk) {
+  const from = number.getBoundingClientRect();
+  const to = desk.getBoundingClientRect();
+  const x = from.left + from.width / 2 - to.left - to.width / 2;
+  const y = from.bottom - to.top - to.height / 2;
+  const spark = document.createElement('span');
+  spark.className = 'seat-spark';
+  spark.textContent = '♥︎'; // 그림 글자(이모지)가 아닌 보통 글자로 그려 색을 입힌다
+  spark.style.left = `${to.left + to.width / 2}px`;
+  spark.style.top = `${to.top + to.height / 2}px`;
+  document.getElementById('countdown-overlay').appendChild(spark);
+  spark.animate([
+    { transform: `translate(${x}px,${y}px) scale(.8)`, easing: 'cubic-bezier(.7,0,1,.5)' },
+    { transform: 'translate(0px,0px) scale(1.4)', opacity: 1, offset: FLY / (FLY + HIT), easing: 'ease-out' },
+    { transform: 'translate(0px,0px) scale(3)', opacity: 0 }
+  ], { duration: (FLY + HIT) * 1000 }).onfinish = () => spark.remove();
+}
+
+function startArrangeCountdown(seats) {
+  const dialog = document.getElementById('countdown-overlay');
+  const grid = document.getElementById('seats-container');
+  const wrap = document.getElementById('seats-wrap');
+  const number = document.getElementById('countdown-num-text');
+  const lights = dialog.querySelector('.stage-lights');
+  const bars = [...document.querySelectorAll('.show-wave i')];
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // 모든 연출은 음악 시계의 시각(초)에 묶어 두고 화면을 그릴 때마다 지난 것을 실행한다.
+  const events = [];
+  const at = (t, fn) => events.push({ t, fn });
+
+  // 실제 좌석표에 미리 그리되 완료 전까지 저장된 배치는 바꾸지 않는다.
+  fillSeats(grid, seats);
+  grid.classList.add('show-stage');
+  fitToWorkspace();
+  number.textContent = '10';
+  // 조명은 왼쪽 메뉴를 빼고 오른쪽 화면 위에만 비춘다.
+  const main = document.getElementById('main').getBoundingClientRect();
+  lights.style.left = `${main.left}px`;
+  lights.style.width = `${main.width}px`;
+  dialog.showModal();
+  const desks = [...grid.querySelectorAll('.desk.occupied')];
+  desks.forEach(el => el.classList.add('waiting'));
+  const music = playSeatMusic();
+  let frame;
+  const cleanup = () => {
+    cancelAnimationFrame(frame);
+    dialog.onclick = dialog.oncancel = null;
+    dialog.close();
+    grid.classList.remove('show-stage');
+    dialog.classList.remove('finale');
+    lights.classList.remove('on');
+    dialog.querySelector('.confetti').replaceChildren();
+    dialog.querySelectorAll('.seat-spark, .burst').forEach(el => el.remove());
+    renderSeats();
+  };
+  dialog.onclick = dialog.oncancel = e => {
+    e.preventDefault();
+    music.stop();
+    cleanup();
+    toast('자리 배치를 취소했습니다.');
   };
 
-  updateCountdownDisplay(n);
-  playMarimbaStep(n);
+  // 고른 박 시각을 앞자리부터 차례로 나눠 준다. 박이 모자라면 한 박에 여러 명이 함께 나온다.
+  function reveal(group, times) {
+    group.forEach((el, i) => {
+      const t = times[i];
+      if (!reduced && t > FLY) at(t - FLY, () => sendSpark(number, el));
+      at(t, () => {
+        el.classList.remove('waiting');
+        if (reduced) return;
+        el.classList.add('landed');
+        const [x, y, w] = center(el);
+        const down = DOWN.has(t);
+        burst(dialog, x, y, down ? 12 : 7, w * (down ? .9 : .6));
+      });
+    });
+  }
+  if (cfg.layoutType === 'pair') {
+    const first = [], second = [];
+    // 각 행이 한 쌍이다. 제외석, 빈자리와 짝이 된 학생도 전반에 공개한다.
+    for (const row of new Set(desks.map(el => el.parentElement))) {
+      const pair = [...row.querySelectorAll('.desk.occupied')];
+      if (Math.random() < .5) pair.reverse();
+      first.push(pair[0]);
+      if (pair[1]) second.push(pair[1]);
+    }
+    reveal(first, pickBeats(first.length, 0, BARS / 2));
+    reveal(second, pickBeats(second.length, BARS, BARS / 2));
+  } else {
+    const wave = desks.map(el => {
+      const r = el.getBoundingClientRect();
+      return { el, order: r.top + r.left * .64 };
+    }).sort((a, b) => a.order - b.order);
+    reveal(wave.map(item => item.el), pickBeats(wave.length, 0, BARS));
+  }
 
-  setTimeout(() => {
-    if (state.countdownTimer && !state.isArrangementCancelled) {
-      currentCancelClickHandler = (e) => {
-        if (state.countdownTimer && !state.isArrangementCancelled) {
-          cancelArrangement();
-        }
-      };
-      window.addEventListener('click', currentCancelClickHandler, true);
+  // 박마다 소리 막대와 숫자가 쿵(크게)·짝(작게)으로 튄다. 숫자는 쿵에서만 넘어간다.
+  // 조명도 첫 박에 맞춰 흔들기 시작해 4박마다 한 번 왕복한다.
+  at(BEATS[0], () => lights.classList.add('on'));
+  let shown = 10;
+  BEATS.slice(0, BARS * 2).forEach((t, i) => at(t, () => {
+    const down = i % 2 === 0;
+    const n = 10 - Math.floor(t);
+    if (down && n !== shown) {
+      shown = n;
+      number.textContent = n;
     }
-  }, 50);
+    if (reduced) return;
+    bars.forEach(bar => bar.animate(
+      { transform: [`scaleY(${down ? 1.25 : .7})`, 'scaleY(.25)'] },
+      { duration: 260, easing: 'ease-out' }));
+    number.animate({ transform: [`scale(${down ? 1.2 : 1.08})`, 'none'] }, { duration: 240, easing: 'ease-out' });
+    if (down) number.animate(
+      { opacity: [.95, 0], transform: ['none', 'scale(1.4)'] },
+      { duration: 500, easing: 'ease-out', pseudoElement: '::before' });
+  }));
 
-  state.countdownTimer = setInterval(() => {
-    if (state.isArrangementCancelled) {
-      cleanupCountdownEvents();
-      return;
+  at(FINALE, () => {
+    state.seats = seats;
+    saveAutoState();
+    dialog.classList.add('finale');
+    number.textContent = '배치 완료!';
+    dialog.onclick = dialog.oncancel = cleanup;
+    if (reduced) return;
+    number.animate([
+      { transform: 'scale(.4)' }, { transform: 'scale(1.25)', offset: .4 }, { transform: 'scale(1)' }
+    ], { duration: 500, easing: 'ease-out' });
+    // 모든 책상이 왼쪽 위부터 파도처럼 한 번씩 뛰어오른다.
+    const g = grid.getBoundingClientRect();
+    desks.forEach(el => {
+      const [x, y] = center(el);
+      el.animate([
+        { transform: 'none' }, { transform: 'translateY(-12px) scale(1.07)', offset: .4 }, { transform: 'none' }
+      ], { duration: 420, delay: (x - g.left + y - g.top) * .3, easing: 'ease-out' });
+    });
+    const confetti = dialog.querySelector('.confetti');
+    for (let i = 0; i < 110; i++) {
+      const piece = document.createElement('i');
+      piece.style.background = COLORS[i % COLORS.length];
+      piece.style.left = Math.random() * 100 + '%';
+      confetti.appendChild(piece);
+      piece.animate([{ transform: 'translateY(-5vh)' },
+        { transform: `translate(${Math.random() * 30 - 15}vw, 110vh) rotateX(700deg) rotateZ(${360 + i * 11}deg)` }],
+        { duration: 950 + Math.random() * 650, delay: Math.random() * 300, fill: 'both' });
     }
-    n--;
-    if (n <= 0) {
-      clearInterval(state.countdownTimer);
-      state.countdownTimer = null;
-      cleanupCountdownEvents();
-      playMarimbaFanfare();
-      renderSeats();
-    } else {
-      playMarimbaStep(n);
-      updateCountdownDisplay(n);
+    // 마지막 화음과 함께 무대 곳곳에서 폭죽이 한꺼번에 터진다.
+    const r = wrap.getBoundingClientRect();
+    for (let k = 0; k < 6; k++) {
+      burst(dialog, r.left + Math.random() * r.width, r.top + Math.random() * r.height * .8, 22, 120);
     }
-  }, 1000);
+  });
+  at(FINALE + 1.4, cleanup);
+
+  events.sort((a, b) => a.t - b.t);
+  let next = 0;
+  const tick = () => {
+    const t = music.now();
+    while (next < events.length && events[next].t <= t) events[next++].fn();
+    if (next < events.length) frame = requestAnimationFrame(tick);
+  };
+  frame = requestAnimationFrame(tick);
 }
 
 export function toggleTeacherView() {
@@ -612,19 +742,41 @@ export function toggleTeacherView() {
 
 // 칠판 글씨: 눌러서 고치기 (최대 2줄, 글씨 크기는 칸에 맞게 자동으로 줄임)
 const BOARD_KEY = 'board_text';
-const BOARD_DEFAULT = '자리 바꾼 학생이 있으면\n알려주세요';
+const BOARD_DEFAULT = '[ Ο 월 자리 배치 ]\n칠판 안내문은 수정이 가능해요';
 const BOARD_TILTS = [-2, 1.5, -1, 2, -1.5, 1, -2.5, 1.5, 0, -1, 2, -1.5]; // 글자마다 살짝 기울여 손글씨 느낌
 
+const BOARD_LINE_LIMIT = 22;
+function wrapBoardText(text) {
+  if (text.includes('\n')) return text;
+  const chars = [...text];
+  if (chars.length <= BOARD_LINE_LIMIT) return text;
+  chars.splice(BOARD_LINE_LIMIT, 0, '\n');
+  return chars.join('');
+}
+
+function limitBoardLines(text) {
+  return wrapBoardText(text.replace(/\r\n?/g, '\n')).split('\n', 2)
+    .map(line => [...line].slice(0, BOARD_LINE_LIMIT).join('')).join('\n');
+}
+
 function boardText() {
-  return localStorage.getItem(BOARD_KEY) ?? BOARD_DEFAULT;
+  return limitBoardLines(localStorage.getItem(BOARD_KEY) ?? BOARD_DEFAULT);
 }
 
 function fitBoardText(el) {
-  let size = el.innerText.trim().includes('\n') ? 21 : 27;
+  const field = el.querySelector('textarea');
+  const lines = field ? field.value.split('\n').length : el.childElementCount;
+  let size = field && !field.value ? 18 : lines > 1 ? 27 : 37;
+  if (field) field.style.height = (lines * 1.12) + 'em';
+  // 가운데 정렬된 긴 행은 양쪽으로 넘칠 수 있어 행 자체의 폭도 검사한다.
+  const tooWide = () => field
+    ? field.scrollWidth > field.clientWidth
+    : [...el.children].some(row => row.offsetWidth > el.clientWidth - 2);
   el.style.fontSize = size + 'px';
-  while ((el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight) && size > 9) {
+  while (size > 9 && (tooWide() || el.scrollHeight > el.clientHeight)) {
     el.style.fontSize = --size + 'px';
   }
+  if (field) field.scrollLeft = field.scrollTop = 0;
 }
 
 function drawBoardText(el, text = boardText()) {
@@ -644,25 +796,97 @@ function drawBoardText(el, text = boardText()) {
 export function initBoardText() {
   const el = document.getElementById('board-text');
   if (!el) return;
-  el.contentEditable = 'plaintext-only';
-  if (el.contentEditable !== 'plaintext-only') el.contentEditable = 'true';
-  el.spellcheck = false;
+  el.tabIndex = 0;
   drawBoardText(el);
-  document.fonts?.ready.then(() => fitBoardText(el));
+  document.fonts.ready.then(() => fitBoardText(el));
+
+  const field = document.createElement('textarea');
+  field.wrap = 'off';
+  field.spellcheck = false;
+  field.placeholder = '입력하세요 (최대 2줄)';
+  field.setAttribute('aria-label', `칠판 글씨, 한 줄 ${BOARD_LINE_LIMIT}자, 최대 2줄`);
+  let previous, cursor;
   el.addEventListener('focus', () => {
-    el.textContent = boardText(); // 고치는 동안은 그냥 글자로
+    previous = field.value = boardText();
+    cursor = previous.length;
+    el.replaceChildren(field);
     fitBoardText(el);
-    const sel = getSelection();
-    sel.selectAllChildren(el);
-    sel.collapseToEnd();
+    field.focus({ preventScroll: true });
+    field.setSelectionRange(cursor, cursor);
   });
-  el.addEventListener('beforeinput', e => { // 2줄이 넘으면 줄바꿈 막기
-    if ((e.inputType === 'insertParagraph' || e.inputType === 'insertLineBreak') && el.innerText.trim().includes('\n')) e.preventDefault();
+
+  function withInsertion(text) {
+    return field.value.slice(0, field.selectionStart) + text + field.value.slice(field.selectionEnd);
+  }
+  field.addEventListener('beforeinput', e => {
+    if (e.isComposing) return;
+    cursor = field.selectionStart;
+    const inserted = e.inputType === 'insertLineBreak' ? '\n' : e.data;
+    if (inserted && e.inputType.startsWith('insert')) {
+      const next = wrapBoardText(withInsertion(inserted));
+      if (next !== limitBoardLines(next)) e.preventDefault();
+    }
   });
-  el.addEventListener('input', () => fitBoardText(el));
-  el.addEventListener('keydown', e => { if (e.key === 'Escape') el.blur(); });
-  el.addEventListener('blur', () => {
-    const text = el.innerText.split('\n').map(s => s.trim()).filter(Boolean).slice(0, 2).join('\n');
+  field.addEventListener('paste', e => {
+    e.preventDefault();
+    const raw = e.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n');
+    const text = raw.includes('\n') ? limitBoardLines(raw) : raw;
+    let accepted = '';
+    for (const ch of text) {
+      const next = withInsertion(accepted + ch);
+      if (text.includes('\n') && !next.includes('\n') && [...next].length > BOARD_LINE_LIMIT) continue;
+      if (wrapBoardText(next) !== limitBoardLines(next)) {
+        if (ch === '\n' || !text.includes('\n')) break;
+        continue;
+      }
+      accepted += ch;
+    }
+    if (!accepted) return;
+    field.setRangeText(accepted, field.selectionStart, field.selectionEnd, 'end');
+    validate();
+  });
+  function validate() {
+    const wrapped = wrapBoardText(field.value);
+    if (wrapped !== limitBoardLines(wrapped)) {
+      field.value = previous;
+      field.setSelectionRange(cursor, cursor);
+    } else if (wrapped !== field.value) {
+      const end = field.selectionStart;
+      const caret = end > wrapped.indexOf('\n') ? end + 1 : end;
+      field.value = wrapped;
+      field.setSelectionRange(caret, caret);
+    }
+    previous = field.value;
+    cursor = field.selectionStart;
+    fitBoardText(el);
+  }
+  // 초과된 한글 조합은 즉시 종료해 다음 Backspace가 실제 글자를 지우도록 한다.
+  let cancellingComposition = false;
+  field.addEventListener('compositionstart', () => { cursor = field.selectionStart; });
+  field.addEventListener('compositionend', () => {
+    if (!cancellingComposition) validate();
+  });
+  field.addEventListener('input', e => {
+    if (cancellingComposition) return;
+    if (!e.isComposing) return validate();
+    const wrapped = wrapBoardText(field.value);
+    if (wrapped !== limitBoardLines(wrapped)) {
+      cancellingComposition = true;
+      field.blur();
+      field.value = previous;
+      field.focus({ preventScroll: true });
+      field.setSelectionRange(cursor, cursor);
+      cancellingComposition = false;
+    } else {
+      previous = wrapped;
+      cursor = field.selectionStart + wrapped.length - field.value.length;
+    }
+    fitBoardText(el);
+  });
+  field.addEventListener('keydown', e => { if (e.key === 'Escape') field.blur(); });
+  field.addEventListener('blur', () => {
+    if (cancellingComposition) return;
+    const text = limitBoardLines(field.value).split('\n').map(s => s.trim()).filter(Boolean).join('\n');
     localStorage.setItem(BOARD_KEY, text);
     drawBoardText(el, text);
   });
@@ -695,8 +919,11 @@ export function fitToWorkspace() {
   const boardArea = document.getElementById('board-area');
   if (!workspace || !boardArea) return;
 
-  // 좌석표만 창에 맞춰 확대하고 메뉴 글자 크기는 유지한다.
+  // 사진 기준 폭 350px을 넘으면 사이드바 전체를 확대하고, 세로 공간도 확보한다.
   const mobile = window.matchMedia('(max-width: 960px)').matches;
+  const sidebarScale = Math.min(Math.max(1, window.innerWidth * 0.23077 / 350), window.innerHeight / 705);
+  document.getElementById('sidebar').style.setProperty('--sidebar-scale', Math.max(.9, sidebarScale));
+
   const scale = Math.min(window.innerWidth / 1560, window.innerHeight / 900);
   const fitWidth = (workspace.clientWidth - 24) / boardArea.offsetWidth;
   const fitHeight = (workspace.clientHeight - 32) / boardArea.offsetHeight;
@@ -705,26 +932,8 @@ export function fitToWorkspace() {
     : Math.max(0.35, Math.min(scale * 1.32, fitWidth, fitHeight));
 }
 
-export function playBeep(freq, duration, vol) {
-  const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  if (audioCtx.state === 'suspended') audioCtx.resume();
-  const osc = audioCtx.createOscillator();
-  const gain = audioCtx.createGain();
-  osc.type = 'sine';
-  osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
-  gain.gain.setValueAtTime(vol, audioCtx.currentTime);
-  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
-  osc.connect(gain);
-  gain.connect(audioCtx.destination);
-  osc.start();
-  osc.stop(audioCtx.currentTime + duration);
-}
-
-window.addEventListener('keydown', (e) => {
+window.addEventListener('keydown', e => {
   if (e.key === 'Escape') closeCtx();
-  if (e.key === 'Escape' && state.countdownTimer && !state.isArrangementCancelled) {
-    cancelArrangement();
-  }
 });
 
 window.addEventListener('resize', fitToWorkspace);

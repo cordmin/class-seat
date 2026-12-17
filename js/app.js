@@ -1,6 +1,6 @@
 import { state, cfg, INIT_ROWS, getArrangementDataForSave, saveAutoState, loadAutoState } from './state.js';
 import { initSeats, updateSelectLogic, onSeatCountChange, onColCountChange, onLayoutChange, onAlgoChange } from './layout.js';
-import { renderSeats, updateBadge, toggleTeacherView, executeArrangement, resetArrangement, preloadCountdownImages, initBoardText } from './view.js';
+import { renderSeats, updateBadge, toggleTeacherView, executeArrangement, resetArrangement, initBoardText, preloadSeatMusic, initSoundButton, cycleSound } from './view.js';
 import { downloadTemplate, loadStudentExcel, exportToExcel, saveAsImage, printScreen, saveFile, loadFile, onLoadFile, addStudentRow, initGrid, processLoadedData, resetStudentList } from './io.js';
 
 window.getArrangementDataForSave = getArrangementDataForSave;
@@ -22,7 +22,8 @@ window.saveFile = saveFile;
 window.loadFile = loadFile;
 window.onLoadFile = onLoadFile;
 
-window.executeArrangement = () => { executeArrangement(); saveAutoState(); };
+window.executeArrangement = executeArrangement;
+window.cycleSound = cycleSound;
 window.resetArrangement = () => { resetArrangement(); saveAutoState(); };
 window.addStudentRow = addStudentRow;
 window.processLoadedData = (data) => { processLoadedData(data); saveAutoState(); };
@@ -72,14 +73,8 @@ if (loaded) {
 
 document.documentElement.style.setProperty('--seat-font', cfg.fontFamily);
 initBoardText();
-
-// 카운트다운 옵션 변경 시 이미지 사전 로드 보장
-const countdownOptEl = document.getElementById('countdown-opt');
-if (countdownOptEl) {
-  countdownOptEl.addEventListener('change', () => {
-    if (countdownOptEl.checked) preloadCountdownImages();
-  });
-}
+preloadSeatMusic();
+initSoundButton();
 
 // 창 닫기/새로그침 전 자동 저장
 window.addEventListener('beforeunload', () => {
