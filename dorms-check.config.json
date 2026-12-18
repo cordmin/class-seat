@@ -1,7 +1,7 @@
 {
   "app": {
     "name": "학급자리배치프로그램",
-    "url": "https://cordmin.github.io/class-seat/",
+    "url": "https://class-seat-bice.vercel.app",
     "stack": "static"
   },
   "tracks": [
