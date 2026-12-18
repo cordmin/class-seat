@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/readme/thumbnail.jpg" alt="학급 자리배치 프로그램" width="640">
+  <img src="docs/readme/thum최종.png" alt="학급 자리배치 프로그램" width="640">
 </p>
 
 <p align="center">

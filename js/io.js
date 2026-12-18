@@ -112,15 +112,24 @@ export async function downloadTemplate() {
     return;
   }
 
-  // 순수 브라우저 환경 (GitHub Pages / Web App)
+  // Edge가 공개 XLSX 주소를 Office 미리보기로 열지 않도록 로컬 Blob으로 저장한다.
   try {
+    const filename = '자리배치명단(양식).xlsx';
+    const response = await fetch(filename);
+    if (!response.ok) throw new Error(response.status);
+    const blob = new Blob([await response.arrayBuffer()], { type: 'application/octet-stream' });
+    const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = '자리배치명단(양식).xlsx';
-    a.download = '자리배치명단(양식).xlsx';
+    a.href = url;
+    a.download = filename;
     document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    toast('명단 양식을 내려받았습니다.');
+    try {
+      a.click();
+    } finally {
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    }
+    toast('명단 양식 다운로드를 요청했습니다.');
   } catch (e) {
     toast('명단 양식을 내려받지 못했습니다.', true);
   }

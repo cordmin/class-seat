@@ -180,14 +180,12 @@
 
   /* 사이드바 하단 문구 (자리 배치결과 카드 바로 아래 카드간 간격과 동일하게 배치) */
   .sb-footer-wrap {
-    margin-top: 0 !important;
-    margin-bottom: 12px;
-    padding-top: 0;
-    text-align: center;
     display: flex;
-    flex-direction: column;
-    gap: 4px;
+    align-items: center;
+    justify-content: center;
     flex-shrink: 0;
+    margin-bottom: 12px;
+    color: #96556b;
   }
 
   /* Cards */
@@ -1249,15 +1247,13 @@ body:has(#countdown-overlay.finale) #countdown-num-text::before { display: none;
   .sound-btn[data-level="0"] .wave1, .sound-btn[data-level="0"] .wave2,
   .sound-btn:not([data-level="0"]) .mute { display: none; }
   .sb-body .exec-btn-sm.outline:hover { opacity: 1; }
-  #privacy-button {
+  .sb-footer-wrap button {
     align-self: center;
     background: none;
     border: none;
-    padding: 6px 12px;
+    padding: 6px 9px;
     color: #673548;
     font: 700 15px 'Noto Sans KR', sans-serif;
-    text-decoration: underline;
-    text-underline-offset: 3px;
     cursor: pointer;
   }
   #board-area {
@@ -1302,8 +1298,8 @@ body:has(#countdown-overlay.finale) #countdown-num-text::before { display: none;
     gap: 8px;
   }
 
-  #privacy-modal::backdrop { background: rgb(36 21 16 / 48%); }
-  #privacy-modal header {
+  .info-modal::backdrop { background: rgb(36 21 16 / 48%); }
+  .info-modal header {
     position: relative;
     display: flex;
     align-items: center;
@@ -1314,8 +1310,8 @@ body:has(#countdown-overlay.finale) #countdown-num-text::before { display: none;
     font-size: 16px;
     text-align: center;
   }
-  #privacy-modal header form { position: absolute; right: 10px; }
-  #privacy-modal button {
+  .info-modal header form { position: absolute; right: 10px; }
+  .info-modal button {
     width: 44px;
     height: 44px;
     background: transparent;
@@ -1375,11 +1371,16 @@ body:has(#countdown-overlay.finale) #countdown-num-text::before { display: none;
     font-weight: 600;
     word-break: keep-all;
   }
-  .sb-body .choices__list--dropdown .choices__item.is-highlighted { background: #fff1e6; }
+  .sb-body .choices__list--dropdown .choices__item.is-highlighted { background: transparent; }
   .sb-body .choices__list--dropdown .choices__item.is-selected {
     background: #fce1eb;
     color: #92284e;
     font-weight: 800;
+  }
+  @media (hover: hover) {
+    .sb-body .choices__list--dropdown .choices__item.choices__item--selectable:hover {
+      background: #fff1e6;
+    }
   }
   @media (max-width: 960px) {
     .sb-body .choices[data-type="select-one"] .choices__inner { min-height: 44px; }
@@ -1387,7 +1388,7 @@ body:has(#countdown-overlay.finale) #countdown-num-text::before { display: none;
   }
 
 
-  #privacy-modal {
+  .info-modal {
     margin: auto;
     width: min(680px, 94vw);
     max-height: 85vh;
@@ -1397,9 +1398,9 @@ body:has(#countdown-overlay.finale) #countdown-num-text::before { display: none;
     color: var(--text1);
     box-shadow: var(--shadow-lg);
   }
-  #privacy-modal[open] { display: flex; flex-direction: column; }
-  #privacy-title { font-size: 18px; }
-  #privacy-content {
+  .info-modal[open] { display: flex; flex-direction: column; }
+  .info-modal header h2 { font-size: 18px; }
+  .info-modal article {
     padding: clamp(16px, 4vw, 28px);
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -1408,6 +1409,19 @@ body:has(#countdown-overlay.finale) #countdown-num-text::before { display: none;
     line-height: 1.75;
     word-break: keep-all;
     overflow-wrap: anywhere;
+  }
+  #license-content p { margin-bottom: 12px; }
+  #license-content a { color: #92284e; }
+  #license-list { margin: 8px 0 16px; }
+  #license-list details { border-bottom: 1px solid var(--border2); }
+  #license-list summary { padding: 10px 0; cursor: pointer; font-weight: 700; }
+  #license-list pre {
+    white-space: pre-wrap;
+    word-break: normal;
+    font: 13px/1.6 monospace;
+    padding: 12px;
+    background: #fff7f4;
+    border-radius: 8px;
   }
   #privacy-content h2 { margin: 18px 0 5px; font-size: 16px; }
   #privacy-content ul { padding-left: 20px; }

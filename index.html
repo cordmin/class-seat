@@ -12,12 +12,12 @@
   <meta http-equiv="X-Content-Type-Options" content="nosniff">
   <meta http-equiv="Referrer-Policy" content="strict-origin-when-cross-origin">
   <meta http-equiv="Permissions-Policy" content="camera=(), microphone=(), geolocation=()">
-  <link rel="icon" href="favicon.ico?v=l1">
+  <link rel="icon" href="favicon.ico?v=chick1">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Gowun+Dodum&family=Noto+Sans+KR:wght@400;700;900&family=Poor+Story&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/choices.min.css">
-  <link rel="stylesheet" href="css/style.css?v=20261217one1">
+  <link rel="stylesheet" href="css/style.css?v=20261218footer">
   <script defer src="js/choices.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -141,6 +141,8 @@
   </div>
   <div class="sb-footer-wrap">
     <button id="privacy-button" aria-haspopup="dialog">개인정보<wbr>처리방침</button>
+    <span aria-hidden="true">|</span>
+    <button id="license-button" aria-haspopup="dialog">라이선스</button>
   </div>
 </div>
 
@@ -191,7 +193,21 @@
   <div id="ctx-items"></div>
 </div>
 
-<dialog id="privacy-modal" aria-labelledby="privacy-title">
+<dialog class="info-modal" id="license-modal" aria-labelledby="license-title">
+  <header>
+    <h2 id="license-title">라이선스</h2>
+    <form method="dialog"><button aria-label="닫기">&times;</button></form>
+  </header>
+  <article id="license-content" tabindex="0">
+    <p>자리 공개 음악은 <a href="https://commons.wikimedia.org/wiki/File:Offenbach_-_Orpheus_in_the_Underworld_-_Overture,_Can_Can_section.ogg" target="_blank" rel="noopener">Musopen의 캉캉 녹음</a>을 편집했습니다. 위키미디어 공용에 퍼블릭 도메인으로 표시된 음원입니다.</p>
+    <p>웹 글꼴은 Google Fonts의 Gowun Batang, Gowun Dodum, Noto Sans KR, Poor Story, Jua를 사용합니다.</p>
+    <h3>오픈소스</h3>
+    <div id="license-list"></div>
+    <a href="THIRD-PARTY-NOTICES.txt" target="_blank" rel="noopener">고지문 전체 보기</a>
+  </article>
+</dialog>
+
+<dialog class="info-modal" id="privacy-modal" aria-labelledby="privacy-title">
   <header>
     <h2 id="privacy-title">개인정보처리방침</h2>
     <form method="dialog"><button aria-label="닫기">&times;</button></form>
@@ -205,11 +221,11 @@
     "./js/view.js": "./js/view.js?v=20261217snd2",
     "./js/ui.js": "./js/ui.js?v=20261217aj",
     "./js/state.js": "./js/state.js?v=20261217num1",
-    "./js/io.js": "./js/io.js?v=20261217aq",
+    "./js/io.js": "./js/io.js?v=20261218download",
     "./js/layout.js": "./js/layout.js?v=20261217e"
   }
 }
 </script>
-<script type="module" src="js/app.js?v=20261217snd1"></script>
+<script type="module" src="js/app.js?v=20261218chick"></script>
 </body>
 </html>

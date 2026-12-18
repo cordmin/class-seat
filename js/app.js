@@ -105,3 +105,32 @@ document.getElementById('privacy-button').addEventListener('click', async () => 
     content.textContent = '개인정보처리방침을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.';
   }
 });
+
+document.getElementById('license-button').addEventListener('click', async () => {
+  const list = document.getElementById('license-list');
+  document.getElementById('license-modal').showModal();
+  document.getElementById('license-content').scrollTop = 0;
+  if (list.children.length || list.ariaBusy === 'true') return;
+  list.ariaBusy = 'true';
+  list.textContent = '불러오는 중…';
+  try {
+    const response = await fetch('THIRD-PARTY-NOTICES.txt');
+    if (!response.ok) throw new Error(response.status);
+    const sections = (await response.text()).split(/^=+\r?$/m).slice(1);
+    if (!sections.length) throw new Error('Missing notices');
+    list.replaceChildren(...sections.map(section => {
+      const [name, ...body] = section.trim().split(/\r?\n/);
+      const details = document.createElement('details');
+      const summary = document.createElement('summary');
+      summary.textContent = name;
+      const text = document.createElement('pre');
+      text.textContent = body.join('\n');
+      details.append(summary, text);
+      return details;
+    }));
+  } catch {
+    list.textContent = '라이선스를 불러오지 못했습니다. 아래 고지문을 확인해 주세요.';
+  } finally {
+    list.ariaBusy = 'false';
+  }
+});
